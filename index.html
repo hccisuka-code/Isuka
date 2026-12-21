@@ -1,3 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2d3e2c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Dinsara Products">
+  <title>Dinsara Products · ERP</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { height: auto; min-height: 100%; overflow-x: hidden; background: #f4f7fc; }
+    body { padding: 0.5rem; display: block; }
+    .app-container { max-width: 1400px; width: 100%; margin: 0 auto; background: white; border-radius: 1.2rem; box-shadow: 0 20px 40px rgba(0,20,30,0.15); overflow: hidden; position: relative; min-width: 0; }
+    .offline-banner { display: none; background: #fef1d6; color: #a6690e; padding: 0.5rem 1rem; text-align: center; font-size: 0.8rem; font-weight: 600; border-bottom: 1px solid #f0d59b; }
+    .offline-banner.show { display: block; }
+    .header { background: #2d3e2c; color: #f9e7b3; padding: 0.9rem 1.2rem; display: flex; align-items: center; gap: 0.4rem; }
+    .menu-btn { background: transparent; border: none; color: #f3c26b; font-size: 1.5rem; cursor: pointer; padding: 0.3rem 0.5rem; border-radius: 8px; display: flex; align-items: center; }
+    .menu-btn:active { background: rgba(255,255,255,0.1); }
+    .header-icon-btn { background: transparent; border: none; color: #f3c26b; font-size: 1.1rem; cursor: pointer; padding: 0.35rem 0.5rem; border-radius: 8px; display: flex; align-items: center; transition: 0.15s; }
+    .header-icon-btn:active { background: rgba(255,255,255,0.12); }
+    .header-icon-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+    .header i.brand-icon { font-size: 1.6rem; color: #f3c26b; margin-left: 0.3rem; }
+    .header h1 { font-weight: 500; font-size: 1.1rem; line-height: 1.3; flex: 1; }
+    .header h1 span { display: block; font-weight: 300; font-size: 0.72rem; color: #cbbf9e; margin-top: 0.2rem; }
+    .menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0.25s; z-index: 999; }
+    .menu-overlay.open { opacity: 1; visibility: visible; }
+    .menu-drawer { position: fixed; top: 0; left: 0; width: 260px; max-width: 80vw; height: 100%; background: #2d3e2c; color: #f9e7b3; box-shadow: 4px 0 20px rgba(0,0,0,0.25); transform: translateX(-105%); transition: transform 0.28s cubic-bezier(0.22,1,0.36,1); z-index: 1000; display: flex; flex-direction: column; overflow-y: auto; }
+    .menu-drawer.open { transform: translateX(0); }
+    .menu-header { padding: 1.2rem 1.2rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; gap: 0.6rem; }
+    .menu-header i { font-size: 1.6rem; color: #f3c26b; }
+    .menu-header h2 { font-size: 1.1rem; font-weight: 500; }
+    .menu-header h2 span { display: block; font-size: 0.7rem; font-weight: 300; color: #cbbf9e; margin-top: 0.2rem; }
+    .menu-list { list-style: none; padding: 0.6rem 0.5rem; flex: 1; }
+    .menu-list li { display: flex; align-items: center; gap: 0.9rem; padding: 0.95rem 1rem; border-radius: 10px; cursor: pointer; transition: background 0.15s; font-size: 0.95rem; font-weight: 500; }
+    .menu-list li i { width: 1.2rem; text-align: center; font-size: 1.05rem; color: #f3c26b; }
+    .menu-list li:active { background: rgba(255,255,255,0.08); }
+    .menu-list li.active { background: rgba(243,194,107,0.18); color: #fff; font-weight: 600; }
+    .menu-list li.active i { color: #f9e7b3; }
+    .menu-footer { padding: 1rem 1.2rem; font-size: 0.75rem; color: #a8a08a; border-top: 1px solid rgba(255,255,255,0.08); text-align: center; }
+    .main-content { padding: 1rem; background: white; min-width: 0; }
+    .panel { display: none; min-width: 0; }
+    .panel.active { display: block; }
+    .page-title { display: flex; align-items: center; gap: 0.7rem; font-size: 1.4rem; font-weight: 700; color: #1e3a2f; padding: 0.4rem 0.2rem 1rem; margin-bottom: 0.5rem; border-bottom: 3px solid #f3c26b; }
+    .page-title i { color: #c49a3b; font-size: 1.5rem; }
+    .page-title .subtitle { display: block; font-size: 0.75rem; font-weight: 400; color: #6a7f95; margin-top: 0.15rem; letter-spacing: 0.3px; }
+    .sub-tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 0.2rem; scrollbar-width: none; }
+    .sub-tabs::-webkit-scrollbar { display: none; }
+    .sub-tab-btn { background: #eaeef3; border: none; padding: 0.65rem 1.3rem; border-radius: 40px; font-size: 0.88rem; font-weight: 600; color: #3e4e5e; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: 0.15s; display: flex; align-items: center; gap: 0.4rem; }
+    .sub-tab-btn i { font-size: 0.9rem; }
+    .sub-tab-btn.active { background: #2d3e2c; color: #f9e7b3; }
+    .sub-tab-btn:active { transform: scale(0.97); }
+    .sub-panel { display: none; }
+    .sub-panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    @media (min-width: 700px) { .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; } }
+    .grid-2 > * { min-width: 0; }
+    .card { background: #fafcff; border-radius: 1rem; padding: 1rem; box-shadow: 0 4px 12px rgba(0,0,0,0.03); border: 1px solid #e3eaf2; min-width: 0; margin-bottom: 1rem; }
+    .card h3 { font-size: 1.05rem; margin-bottom: 0.9rem; color: #1e3a2f; display: flex; align-items: center; gap: 0.5rem; border-bottom: 2px solid #f0e3c9; padding-bottom: 0.5rem; }
+    .card h3 i { color: #c49a3b; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem; border-bottom: 2px solid #f0e3c9; padding-bottom: 0.5rem; gap: 0.5rem; flex-wrap: wrap; }
+    .card-header h3 { margin: 0; padding: 0; border: none; }
+    .table-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; max-width: 100%; scrollbar-width: thin; scrollbar-color: #c49a3b #e9eef4; padding-bottom: 0.4rem; }
+    .table-scroll::-webkit-scrollbar { height: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: #e9eef4; border-radius: 10px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #c49a3b; border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 480px; }
+    th { text-align: left; padding: 0.55rem 0.5rem; color: #526477; font-weight: 600; border-bottom: 2px solid #dbe3ec; white-space: nowrap; }
+    td { padding: 0.55rem 0.5rem; border-bottom: 1px solid #e9eef4; white-space: nowrap; vertical-align: middle; }
+    .badge { background: #e1f0e6; color: #21633e; border-radius: 20px; padding: 0.15rem 0.6rem; font-weight: 600; font-size: 0.72rem; display: inline-block; }
+    .ctype { border-radius: 20px; padding: 0.15rem 0.6rem; font-size: 0.72rem; font-weight: 600; display: inline-block; }
+    .ctype.wholesale { background: #e9e0f0; color: #4a2c6e; }
+    .ctype.retail { background: #e1f0e6; color: #21633e; }
+    .ctype.outlet { background: #d4e3f0; color: #1c4b7a; }
+    .ctype.other { background: #eaeef3; color: #526477; }
+    .btn { background: #2d3e2c; border: none; color: white; padding: 0.8rem 1.3rem; border-radius: 40px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; }
+    @media (min-width: 700px) { .btn { width: auto; } }
+    .btn:active { transform: scale(0.97); background: #1f2e1e; }
+    .btn.small { padding: 0.45rem 0.9rem; font-size: 0.8rem; width: auto; }
+    .btn.secondary { background: #eaeef3; color: #1e3a2f; }
+    .btn.secondary:active { background: #d0dae6; }
+    .btn.danger { background: #b33; }
+    .btn.danger:active { background: #922; }
+    .btn.google { background: #fff; color: #444; border: 1px solid #ddd; }
+    .btn.google:active { background: #f5f5f5; }
+    .row-actions { display: flex; gap: 0.3rem; }
+    .icon-btn { background: transparent; border: 1px solid #cddae9; border-radius: 8px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #526477; font-size: 0.85rem; transition: 0.15s; flex-shrink: 0; }
+    .icon-btn:active { background: #f0f6f0; }
+    .icon-btn.danger { color: #b33; border-color: #e0b0b0; }
+    .icon-btn.danger:active { background: #f8e0e0; }
+    .icon-btn.stock { color: #2d6b3e; border-color: #a8d5b8; background: #f4fbf6; }
+    .icon-btn.stock:active { background: #e1f0e6; }
+    .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    input, select { padding: 0.8rem 0.9rem; border: 1px solid #cddae9; border-radius: 40px; font-size: 1rem; background: white; outline: none; width: 100%; max-width: 100%; }
+    input:focus, select:focus { border-color: #c49a3b; box-shadow: 0 0 0 3px rgba(196,154,59,0.15); }
+    .form-row { display: flex; gap: 0.7rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .form-group { flex: 1 1 140px; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; margin-bottom: 0.9rem; }
+    .form-group label { font-size: 0.78rem; font-weight: 600; color: #3f5568; margin-left: 0.2rem; }
+    .input-with-btn { display: flex; gap: 0.4rem; align-items: center; }
+    .input-with-btn select, .input-with-btn input { flex: 1; min-width: 0; }
+    .total-box { background: #f3f7fb; border-radius: 1rem; padding: 0.9rem 1.1rem; display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; font-weight: 600; border-left: 6px solid #f3c26b; flex-wrap: wrap; gap: 0.3rem; }
+    .total-box span:first-child { color: #2e4a3a; font-size: 0.95rem; }
+    .total-box span:last-child { font-size: 1.2rem; color: #1e3a2f; }
+    .small-note { font-size: 0.78rem; color: #6a7f95; margin-top: 0.5rem; word-break: break-word; }
+    .slide-hint { font-size: 0.7rem; color: #c49a3b; font-weight: 600; margin-top: 0.4rem; display: flex; align-items: center; gap: 0.3rem; }
+    .account-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+    .stat { background: #f0f6f0; border-radius: 1rem; padding: 1rem; border-left: 6px solid #99b88b; min-width: 0; }
+    .stat h4 { font-weight: 500; color: #3c5a3a; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.25rem; }
+    .stat .value { font-size: 1.15rem; font-weight: 700; color: #1b3a1b; word-break: break-word; }
+    .outlet-tag { background: #d4e3f0; border-radius: 20px; padding: 0.15rem 0.55rem; font-size: 0.7rem; font-weight: 600; color: #1c4b7a; white-space: nowrap; }
+    .wholesale-tag { background: #e9e0f0; color: #4a2c6e; }
+    .unit-row { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0.4rem; border-bottom: 1px solid #e9eef4; gap: 0.5rem; }
+    .unit-row:last-child { border-bottom: none; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: flex-end; justify-content: center; z-index: 2000; padding: 0; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: white; border-radius: 1.2rem 1.2rem 0 0; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.22,1,0.36,1); }
+    .modal-overlay.open .modal { transform: translateY(0); }
+    @media (min-width: 600px) {
+      .modal-overlay { align-items: center; padding: 1rem; }
+      .modal { border-radius: 1.2rem; transform: scale(0.95); }
+      .modal-overlay.open .modal { transform: scale(1); }
+    }
+    .modal-header { padding: 1.1rem 1.2rem 0.8rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f0e3c9; }
+    .modal-header h3 { font-size: 1.15rem; color: #1e3a2f; }
+    .modal-close { background: transparent; border: none; font-size: 1.6rem; cursor: pointer; color: #526477; line-height: 1; padding: 0.2rem 0.5rem; border-radius: 8px; }
+    .modal-close:active { background: #eaeef3; }
+    .modal-body { padding: 1rem 1.2rem; }
+    .modal-footer { padding: 0.8rem 1.2rem 1.2rem; display: flex; gap: 0.6rem; justify-content: flex-end; border-top: 1px solid #e9eef4; }
+    .modal-footer .btn { width: auto; flex: 1; }
+    @media (min-width: 600px) { .modal-footer .btn { flex: 0 0 auto; } }
+    .recipe-row { display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.5rem; }
+    .recipe-row select { flex: 2; min-width: 0; padding: 0.6rem 0.8rem; font-size: 0.85rem; }
+    .recipe-row input { flex: 1; min-width: 0; padding: 0.6rem 0.8rem; font-size: 0.85rem; }
+    .recipe-table { font-size: 0.8rem; min-width: 340px; }
+    .recipe-table td, .recipe-table th { padding: 0.45rem 0.4rem; }
+    .debit { color: #1a6b3b; font-weight: 600; }
+    .credit { color: #b33; font-weight: 600; }
+    .journal-line td { border-bottom: 1px solid #f0f0f0; }
+    .journal-entry-start td { border-top: 2px solid #f0e3c9; padding-top: 0.7rem; }
+    .badge.raw { background: #e1f0e6; color: #21633e; }
+    .badge.packaging { background: #f0e3f0; color: #6a2c6e; }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div class="offline-banner" id="offlineBanner"><i class="fas fa-wifi"></i> Offline — data saved on this device</div>
+    <div class="header">
+      <button class="menu-btn" id="menuBtn" aria-label="Open menu"><i class="fas fa-bars"></i></button>
+      <button class="header-icon-btn" id="undoBtn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><i class="fas fa-undo"></i></button>
+      <button class="header-icon-btn" id="redoBtn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled><i class="fas fa-redo"></i></button>
+      <i class="fas fa-mortar-pestle brand-icon"></i>
+      <h1>Dinsara Products <span>inventory · products · manufacturing · sales · clients · accounting</span></h1>
+    </div>
+    <div class="menu-overlay" id="menuOverlay"></div>
+    <aside class="menu-drawer" id="menuDrawer">
+      <div class="menu-header"><i class="fas fa-mortar-pestle"></i><h2>Dinsara Products <span>ERP Menu</span></h2></div>
+      <ul class="menu-list" id="menuList">
+        <li data-tab="inventory" class="active"><i class="fas fa-seedling"></i> Inventory</li>
+        <li data-tab="products"><i class="fas fa-jar"></i> Finished Products</li>
+        <li data-tab="manufacturing"><i class="fas fa-industry"></i> Manufacturing</li>
+        <li data-tab="sales"><i class="fas fa-shopping-cart"></i> Sales</li>
+        <li data-tab="clients"><i class="fas fa-users"></i> Clients</li>
+        <li data-tab="accounting"><i class="fas fa-file-invoice-dollar"></i> Accounting</li>
+        <li data-tab="manage"><i class="fas fa-cog"></i> Manage</li>
+      </ul>
+      <div class="menu-footer">All data saved on this device. Works offline.</div>
+    </aside>
+    <div class="main-content">
+      <div id="inventory" class="panel active">
+        <div class="page-title"><i class="fas fa-seedling"></i><div>Inventory <span class="subtitle">Raw spices & packaging materials</span></div></div>
+        <div class="sub-tabs">
+          <button class="sub-tab-btn active" data-subtab="raw"><i class="fas fa-seedling"></i> Raw Materials</button>
+          <button class="sub-tab-btn" data-subtab="packaging"><i class="fas fa-box"></i> Packaging</button>
+        </div>
+        <div id="subtab-raw" class="sub-panel active">
+          <div class="card">
+            <div class="card-header"><h3><i class="fas fa-seedling"></i> Raw Spices</h3><button class="btn small" data-action="add-raw-item"><i class="fas fa-plus"></i> Add</button></div>
+            <div class="table-scroll"><table style="min-width: 480px;"><thead><tr><th>Item</th><th>Stock</th><th>Cost/unit</th><th>Actions</th></tr></thead><tbody id="rawBody"></tbody></table></div>
+            <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+          </div>
+        </div>
+        <div id="subtab-packaging" class="sub-panel">
+          <div class="card">
+            <div class="card-header"><h3><i class="fas fa-box"></i> Packaging Materials</h3><button class="btn small" data-action="add-packaging-item"><i class="fas fa-plus"></i> Add</button></div>
+            <div class="table-scroll"><table style="min-width: 480px;"><thead><tr><th>Item</th><th>Stock</th><th>Cost/unit</th><th>Actions</th></tr></thead><tbody id="packagingBody"></tbody></table></div>
+            <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+          </div>
+        </div>
+      </div>
+      <div id="products" class="panel">
+        <div class="page-title"><i class="fas fa-jar"></i><div>Finished Products <span class="subtitle">Packaged products ready to sell</span></div></div>
+        <div class="card">
+          <h3><i class="fas fa-jar"></i> All Products</h3>
+          <div class="table-scroll"><table style="min-width: 620px;"><thead><tr><th>Product</th><th>Stock</th><th>Unit</th><th>Wholesale</th><th>Outlet</th><th>Actions</th></tr></thead><tbody id="productBody"></tbody></table></div>
+          <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+        </div>
+      </div>
+      <div id="manufacturing" class="panel">
+        <div class="page-title"><i class="fas fa-industry"></i><div>Manufacturing <span class="subtitle">Produce products — all recipe materials are deducted automatically</span></div></div>
+        <div class="card">
+          <h3><i class="fas fa-blender"></i> Produce</h3>
+          <div class="form-row">
+            <div class="form-group"><label>Product</label><div class="input-with-btn"><select id="mfgProduct"></select><button class="icon-btn" type="button" data-action="edit-selected-product" data-target="mfgProduct" title="Edit selected product & recipe"><i class="fas fa-pen"></i></button></div></div>
+            <div class="form-group"><label>Quantity (product units)</label><input type="number" id="mfgQty" value="10" min="1" step="1" inputmode="numeric"></div>
+          </div>
+          <div style="margin: 0.4rem 0 0.9rem 0;"><div style="font-size: 0.78rem; font-weight: 600; color: #3f5568; margin-bottom: 0.4rem; margin-left: 0.2rem;">Recipe breakdown</div><div id="recipePreview"></div></div>
+          <button class="btn" id="produceBtn"><i class="fas fa-cogs"></i> Manufacture</button>
+          <div id="mfgMessage" class="small-note" style="margin-top: 0.8rem;"></div>
+        </div>
+        <div class="card">
+          <h3><i class="fas fa-history"></i> All Raw Materials</h3>
+          <div class="table-scroll"><table style="min-width: 520px;"><thead><tr><th>Item</th><th>Type</th><th>Available</th><th>Cost/unit</th><th>Actions</th></tr></thead><tbody id="mfgRawBody"></tbody></table></div>
+          <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+        </div>
+      </div>
+      <div id="sales" class="panel">
+        <div class="page-title"><i class="fas fa-shopping-cart"></i><div>Sales <span class="subtitle">Wholesale & outlet sales records</span></div></div>
+        <div class="grid-2">
+          <div class="card">
+            <h3><i class="fas fa-truck"></i> Wholesale Sale</h3>
+            <div class="form-row">
+              <div class="form-group"><label>Product</label><div class="input-with-btn"><select id="wholesaleProduct"></select><button class="icon-btn" type="button" data-action="edit-selected-product" data-target="wholesaleProduct" title="Edit selected product"><i class="fas fa-pen"></i></button></div></div>
+              <div class="form-group"><label>Quantity</label><input type="number" id="wholesaleQty" value="5" min="1" step="1" inputmode="numeric"></div>
+            </div>
+            <div class="form-row"><div class="form-group" style="flex: 1 1 100%;"><label>Client (optional)</label><div class="input-with-btn"><select id="wholesaleClient"></select><button class="icon-btn" type="button" data-action="add-client" data-target="wholesaleClient" title="Add new client"><i class="fas fa-plus"></i></button></div></div></div>
+            <button class="btn" id="wholesaleBtn"><i class="fas fa-file-invoice"></i> Sell Wholesale</button>
+            <div id="wholesaleMsg" class="small-note" style="margin-top: 0.7rem;"></div>
+          </div>
+          <div class="card">
+            <h3><i class="fas fa-store"></i> Outlet Sale</h3>
+            <div class="form-row">
+              <div class="form-group"><label>Product</label><div class="input-with-btn"><select id="outletProduct"></select><button class="icon-btn" type="button" data-action="edit-selected-product" data-target="outletProduct" title="Edit selected product"><i class="fas fa-pen"></i></button></div></div>
+              <div class="form-group"><label>Quantity</label><input type="number" id="outletQty" value="3" min="1" step="1" inputmode="numeric"></div>
+            </div>
+            <div class="form-row"><div class="form-group" style="flex: 1 1 100%;"><label>Client (optional)</label><div class="input-with-btn"><select id="outletClient"></select><button class="icon-btn" type="button" data-action="add-client" data-target="outletClient" title="Add new client"><i class="fas fa-plus"></i></button></div></div></div>
+            <button class="btn" id="outletBtn"><i class="fas fa-receipt"></i> Sell at Outlet</button>
+            <div id="outletMsg" class="small-note" style="margin-top: 0.7rem;"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top: 0;">
+          <h3><i class="fas fa-list"></i> Recent Sales</h3>
+          <div class="table-scroll"><table style="min-width: 680px;"><thead><tr><th>Channel</th><th>Client</th><th>Product</th><th>Qty</th><th>Unit Price</th><th>Total (LKR)</th><th>Edit</th></tr></thead><tbody id="salesLogBody"></tbody></table></div>
+          <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+        </div>
+      </div>
+      <div id="clients" class="panel">
+        <div class="page-title"><i class="fas fa-users"></i><div>Clients <span class="subtitle">Wholesale & retail customer records</span></div></div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-users"></i> All Clients</h3><button class="btn small" id="addClientBtn"><i class="fas fa-plus"></i> Add</button></div>
+          <div class="table-scroll"><table style="min-width: 520px;"><thead><tr><th>Name</th><th>Phone</th><th>Type</th><th>Total Purchases</th><th>Actions</th></tr></thead><tbody id="clientsBody"></tbody></table></div>
+          <div class="slide-hint"><i class="fas fa-arrows-alt-h"></i> Slide table sideways</div>
+        </div>
+      </div>
+      <div id="accounting" class="panel">
+        <div class="page-title"><i class="fas fa-file-invoice-dollar"></i><div>Accounting <span class="subtitle">Double-entry: debits, credits, P&L, balance sheet</span></div></div>
+        <div class="account-summary">
+          <div class="stat"><h4><i class="fas fa-coins"></i> Cash</h4><div class="value" id="statCash">LKR 0</div></div>
+          <div class="stat"><h4><i class="fas fa-seedling"></i> Raw + Packaging</h4><div class="value" id="statRaw">LKR 0</div></div>
+          <div class="stat"><h4><i class="fas fa-jar"></i> Finished Inventory</h4><div class="value" id="statFinished">LKR 0</div></div>
+          <div class="stat"><h4><i class="fas fa-chart-line"></i> Revenue</h4><div class="value" id="statRevenue">LKR 0</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3><i class="fas fa-chart-pie"></i> Profit & Loss</h3>
+            <table><tbody>
+              <tr><td>Sales Revenue</td><td id="plRevenue">LKR 0</td></tr>
+              <tr><td>Cost of Goods Sold</td><td id="plCogs" class="credit">LKR 0</td></tr>
+              <tr style="font-weight:700; border-top:2px solid #ccc;"><td>Gross Profit</td><td id="plGross">LKR 0</td></tr>
+              <tr><td>Wastage Expense</td><td id="plWastage" class="credit">LKR 0</td></tr>
+              <tr style="font-weight:700; border-top:2px solid #ccc;"><td>Net Profit</td><td id="plNetProfit">LKR 0</td></tr>
+            </tbody></table>
+            <div class="small-note">Revenue − COGS = Gross Profit. Gross Profit − Wastage = Net Profit.</div>
+          </div>
+          <div class="card">
+            <h3><i class="fas fa-list"></i> Sales Summary</h3>
+            <table><tbody>
+              <tr><td>Wholesale</td><td id="wholesaleTotal">LKR 0</td></tr>
+              <tr><td>Outlet</td><td id="outletTotal">LKR 0</td></tr>
+              <tr style="font-weight:700; border-top:2px solid #ccc;"><td>Total Revenue</td><td id="totalRevenue">LKR 0</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+        <div class="card"><h3><i class="fas fa-balance-scale"></i> Balance Sheet</h3><div class="table-scroll"><table style="min-width: 380px;"><tbody id="balanceSheetBody"></tbody></table></div><div class="small-note">Assets = Equity. Owner's Equity absorbs any difference so the sheet always balances.</div></div>
+        <div class="card"><h3><i class="fas fa-list-alt"></i> Trial Balance</h3><div class="table-scroll"><table style="min-width: 520px;"><thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody id="trialBalanceBody"></tbody></table></div><div class="small-note">Every transaction has equal debits and credits, so the totals always match.</div></div>
+        <div class="card"><h3><i class="fas fa-book"></i> Journal Entries</h3><div class="table-scroll"><table style="min-width: 620px;"><thead><tr><th>Date</th><th>Description</th><th>Account</th><th>Debit</th><th>Credit</th></tr></thead><tbody id="journalBody"></tbody></table></div><div class="small-note" id="journalNote"></div></div>
+        <div class="card"><h3><i class="fas fa-boxes"></i> Current Inventory Snapshot</h3><table><tbody>
+          <tr><td>Raw Materials (current value)</td><td id="currentRawValue">LKR 0</td></tr>
+          <tr><td>Packaging (current value)</td><td id="currentPackagingValue">LKR 0</td></tr>
+          <tr><td>Finished Goods (current value)</td><td id="currentFinishedValue">LKR 0</td></tr>
+          <tr style="font-weight:700; border-top:2px solid #ccc;"><td>Total Current Inventory</td><td id="currentTotalValue">LKR 0</td></tr>
+        </tbody></table><div class="small-note">Based on current stock × current cost. If you edited stock or cost directly, this may differ from ledger values above.</div></div>
+      </div>
+      <div id="manage" class="panel">
+        <div class="page-title"><i class="fas fa-cog"></i><div>Manage <span class="subtitle">Add, edit or remove items, prices, units and recipes</span></div></div>
+        <div class="card">
+          <h3><i class="fas fa-cloud"></i> Google Drive Sync</h3>
+          <div class="small-note" style="margin-bottom: 0.9rem;">Sign in with your Google account to keep all devices in sync. Your data is stored in a hidden app folder in your Google Drive.</div>
+          <div id="gdriveStatus" style="background: #f3f7fb; border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 0.9rem; font-size: 0.85rem; color: #3f5568; border-left: 4px solid #99b88b;">Not signed in to Google Drive.</div>
+          <div class="form-row" style="margin-bottom: 0.5rem;">
+            <button class="btn google" id="gdriveSignInBtn" style="flex: 1;"><i class="fab fa-google"></i> Sign in with Google</button>
+            <button class="btn" id="gdriveSyncBtn" style="flex: 1;" disabled><i class="fas fa-sync"></i> Sync Now</button>
+          </div>
+          <button class="btn secondary" id="gdriveSignOutBtn" style="display: none; margin-top: 0.5rem;"><i class="fas fa-sign-out-alt"></i> Sign out of Google Drive</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-seedling"></i> Raw Materials & Packaging</h3><button class="btn small" id="addRawBtn"><i class="fas fa-plus"></i> Add</button></div>
+          <div class="table-scroll"><table style="min-width: 560px;"><thead><tr><th>Name</th><th>Type</th><th>Stock</th><th>Cost/unit</th><th>Actions</th></tr></thead><tbody id="manageRawBody"></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-jar"></i> Finished Products</h3><button class="btn small" id="addProductBtn"><i class="fas fa-plus"></i> Add</button></div>
+          <div class="table-scroll"><table><thead><tr><th>Name</th><th>Stock</th><th>Wholesale</th><th>Outlet</th><th>Recipe</th><th>Actions</th></tr></thead><tbody id="manageProductBody"></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3><i class="fas fa-ruler"></i> Units</h3><button class="btn small" id="addUnitBtn"><i class="fas fa-plus"></i> Add</button></div>
+          <div id="unitsList"></div>
+        </div>
+        <div class="card">
+          <h3><i class="fas fa-database"></i> Backup & Restore</h3>
+          <div class="small-note" style="margin-bottom: 0.9rem;">Download a JSON file of all your data, or restore from a previous backup.</div>
+          <div class="form-row" style="margin-bottom: 0.5rem;">
+            <button class="btn" id="exportBtn" style="flex: 1;"><i class="fas fa-download"></i> Download Backup</button>
+            <button class="btn secondary" id="importBtn" style="flex: 1;"><i class="fas fa-upload"></i> Import Backup</button>
+            <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+          </div>
+          <button class="btn danger" id="resetBtn" style="margin-top: 0.5rem;"><i class="fas fa-undo"></i> Reset to Defaults</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header"><h3 id="modalTitle">Edit</h3><button class="modal-close" id="modalClose" aria-label="Close">×</button></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer"><button class="btn secondary" id="modalCancel">Cancel</button><button class="btn" id="modalSave">Save</button></div>
+    </div>
+  </div>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
     const DEFAULT_UNITS = ['kg', 'g', 'pack', 'pcs', 'bottle'];
     const DEFAULT_RAW = [
       { id: 'raw_chilli', name: 'Chilli Powder (loose)', stock: 5, unit: 'kg', costPerUnit: 1200, type: 'raw' },
@@ -101,7 +441,6 @@
       const op = createOpeningEntry(); if (op) journal.push(op);
       _lastSavedState = captureState(); saveData();
     }
-
     function saveData() {
       try {
         const current = captureState();
@@ -235,4 +574,314 @@
       const plan = [];
       for (const entry of prod.recipe) { const mat = rawSpices.find(r => r.id === entry.materialId); if (!mat) { msg('mfgMessage', 'Recipe has a missing material. Edit the product to fix it.', true); return; } const needed = entry.qtyPerUnit * qty; if (mat.stock < needed) { msg('mfgMessage', `Not enough ${mat.name}. Need ${needed.toFixed(2)} ${mat.unit}, have ${mat.stock.toFixed(2)} ${mat.unit}.`, true); return; } plan.push({ mat, needed }); }
       journal.push(createManufactureEntry(prod, qty, plan));
-      for (const { mat, needed
+      for (const { mat, needed } of plan) mat.stock = parseFloat((mat.stock - needed).toFixed(3));
+      prod.stock += qty;
+      const consumed = plan.map(p => `${p.needed.toFixed(2)} ${p.mat.unit} ${p.mat.name}`).join(', ');
+      msg('mfgMessage', `✔ Manufactured ${qty} × ${prod.name}. Consumed: ${consumed}.`, false);
+      renderAll();
+    }
+    function sellWholesale() {
+      const id = document.getElementById('wholesaleProduct').value, qty = parseInt(document.getElementById('wholesaleQty').value) || 0, clientId = document.getElementById('wholesaleClient').value || null;
+      if (!id) { msg('wholesaleMsg', 'No product selected.', true); return; }
+      if (qty <= 0) { msg('wholesaleMsg', 'Quantity must be positive.', true); return; }
+      const p = products.find(x => x.id === id); if (!p) { msg('wholesaleMsg', 'Product not found.', true); return; }
+      if (p.stock < qty) { msg('wholesaleMsg', `Insufficient stock. Available: ${p.stock} ${p.unit}`, true); return; }
+      const client = clientId ? clients.find(c => c.id === clientId) : null;
+      journal.push(createSaleEntry(p, qty, p.wholesalePrice, 'Wholesale', client ? client.name : null));
+      p.stock -= qty;
+      const total = round2(qty * p.wholesalePrice);
+      salesLog.push({ channel: 'Wholesale', clientId, client: client ? client.name : '', productId: p.id, product: p.name, qty, unitPrice: p.wholesalePrice, total });
+      msg('wholesaleMsg', `✔ Sold ${qty} ${p.unit} wholesale for ${formatLKR(total)}${client ? ' to ' + escapeHtml(client.name) : ''}`, false);
+      renderAll();
+    }
+    function sellOutlet() {
+      const id = document.getElementById('outletProduct').value, qty = parseInt(document.getElementById('outletQty').value) || 0, clientId = document.getElementById('outletClient').value || null;
+      if (!id) { msg('outletMsg', 'No product selected.', true); return; }
+      if (qty <= 0) { msg('outletMsg', 'Quantity must be positive.', true); return; }
+      const p = products.find(x => x.id === id); if (!p) { msg('outletMsg', 'Product not found.', true); return; }
+      if (p.stock < qty) { msg('outletMsg', `Insufficient stock. Available: ${p.stock} ${p.unit}`, true); return; }
+      const client = clientId ? clients.find(c => c.id === clientId) : null;
+      journal.push(createSaleEntry(p, qty, p.outletPrice, 'Outlet', client ? client.name : null));
+      p.stock -= qty;
+      const total = round2(qty * p.outletPrice);
+      salesLog.push({ channel: 'Outlet', clientId, client: client ? client.name : '', productId: p.id, product: p.name, qty, unitPrice: p.outletPrice, total });
+      msg('outletMsg', `✔ Sold ${qty} ${p.unit} at outlet for ${formatLKR(total)}${client ? ' to ' + escapeHtml(client.name) : ''}`, false);
+      renderAll();
+    }
+
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const modalSave = document.getElementById('modalSave');
+    const modalCancel = document.getElementById('modalCancel');
+    const modalClose = document.getElementById('modalClose');
+
+    function openModal() { modalOverlay.classList.add('open'); }
+    function closeModal() { modalOverlay.classList.remove('open'); modalBody.innerHTML = ''; modalSave.onclick = null; modalSave.classList.remove('danger'); modalSave.textContent = 'Save'; modalCancel.style.display = ''; }
+    modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeModal(); });
+    modalCancel.addEventListener('click', closeModal);
+    modalClose.addEventListener('click', closeModal);
+
+    function showConfirm(title, messageHtml, confirmLabel, onConfirm) { modalTitle.textContent = title; modalBody.innerHTML = `<p style="color:#526477; line-height:1.7; font-size:0.95rem;">${messageHtml}</p>`; modalSave.textContent = confirmLabel; modalSave.classList.add('danger'); modalSave.onclick = () => { closeModal(); onConfirm(); }; openModal(); }
+    let _toastTimer = null;
+    function showToast(text, isError) {
+      let t = document.getElementById('toast');
+      if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:0.8rem 1.4rem;border-radius:40px;font-weight:600;font-size:0.9rem;z-index:3000;box-shadow:0 8px 24px rgba(0,0,0,0.25);opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:90vw;text-align:center;'; document.body.appendChild(t); }
+      t.textContent = text; t.style.background = isError ? '#b33' : '#2d3e2c'; t.style.color = isError ? '#fff' : '#f9e7b3'; t.style.opacity = '1'; clearTimeout(_toastTimer); _toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2500);
+    }
+    function unitOptions(selected) { return units.map(u => `<option value="${escapeAttr(u)}" ${u === selected ? 'selected' : ''}>${escapeHtml(u)}</option>`).join(''); }
+
+    function openStockModal(itemId, itemType) {
+      let item, inventoryAccount;
+      if (itemType === 'product') { item = products.find(p => p.id === itemId); inventoryAccount = 'Finished Goods Inventory'; }
+      else { item = rawSpices.find(r => r.id === itemId); if (item) inventoryAccount = item.type === 'packaging' ? 'Packaging Inventory' : 'Raw Materials Inventory'; }
+      if (!item) return;
+      const cost = item.costPerUnit || 0;
+      modalTitle.textContent = 'Stock Adjustment';
+      modalBody.innerHTML = `
+        <div style="background: #f0f6f0; border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 1rem; border-left: 4px solid #99b88b;">
+          <div style="font-size: 0.78rem; color: #3c5a3a; font-weight: 600;">${escapeHtml(item.name)}</div>
+          <div style="font-size: 1.4rem; font-weight: 700; color: #1b3a1b; margin-top: 0.2rem;">${item.stock.toFixed(2)} ${escapeHtml(item.unit)}</div>
+          <div style="font-size: 0.72rem; color: #6a7f95; margin-top: 0.2rem;">Cost per unit: ${formatLKR(cost)}</div>
+        </div>
+        <div class="form-row"><div class="form-group"><label>Action</label><select id="f_action"><option value="add">Add stock (purchase / received)</option><option value="remove">Remove stock (wastage / damage)</option></select></div></div>
+        <div class="form-row">
+          <div class="form-group"><label>Quantity (${escapeHtml(item.unit)})</label><input id="f_qty" type="number" value="" step="0.01" min="0" inputmode="decimal" placeholder="0"></div>
+          <div class="form-group"><label>Reason</label><select id="f_reason"><option value="Purchase">Purchase / Received</option><option value="Return">Customer Return</option><option value="Wastage">Wastage / Spoilage</option><option value="Damage">Damage</option><option value="Correction">Stock correction</option><option value="Other">Other</option></select></div>
+        </div>
+        <div class="form-group"><label>Notes (optional)</label><input id="f_notes" type="text" placeholder="e.g. From supplier X, invoice 123"></div>
+        <div id="stockPreview" style="background: #f3f7fb; border-radius: 10px; padding: 0.8rem 1rem; margin-top: 0.5rem; font-size: 0.85rem; color: #3f5568;">Enter a quantity to preview.</div>`;
+      function updatePreview() {
+        const action = document.getElementById('f_action').value, qty = parseFloat(document.getElementById('f_qty').value) || 0, preview = document.getElementById('stockPreview');
+        if (qty <= 0) { preview.innerHTML = 'Enter a quantity to preview the new stock level and journal entry.'; return; }
+        const newStock = action === 'add' ? item.stock + qty : item.stock - qty;
+        if (action === 'remove' && newStock < 0) { preview.innerHTML = `<span style="color: #b33; font-weight: 600;">⚠ Cannot remove more than available (${item.stock.toFixed(2)} ${escapeHtml(item.unit)})</span>`; return; }
+        const value = round2(qty * cost);
+        const journalDesc = action === 'add' ? `<span class="debit">Dr ${inventoryAccount}</span> ${formatLKR(value)} &nbsp; / &nbsp; <span class="credit">Cr Cash</span> ${formatLKR(value)}` : `<span class="debit">Dr Wastage Expense</span> ${formatLKR(value)} &nbsp; / &nbsp; <span class="credit">Cr ${inventoryAccount}</span> ${formatLKR(value)}`;
+        preview.innerHTML = `<div style="margin-bottom: 0.4rem; font-size: 0.95rem;"><strong>New stock:</strong> ${newStock.toFixed(2)} ${escapeHtml(item.unit)}</div><div style="font-size: 0.78rem; color: #526477; line-height: 1.6;"><strong>Journal entry:</strong><br>${journalDesc}</div>`;
+      }
+      document.getElementById('f_action').addEventListener('change', updatePreview);
+      document.getElementById('f_qty').addEventListener('input', updatePreview);
+      modalSave.onclick = () => {
+        const action = document.getElementById('f_action').value, qty = parseFloat(document.getElementById('f_qty').value) || 0, reason = document.getElementById('f_reason').value, notes = document.getElementById('f_notes').value.trim();
+        if (qty <= 0) { showToast('Quantity must be positive', true); return; }
+        if (action === 'remove' && item.stock < qty) { showToast(`Not enough stock. Available: ${item.stock.toFixed(2)} ${item.unit}`, true); return; }
+        const value = round2(qty * cost), reasonText = notes ? `${reason} — ${notes}` : reason;
+        if (action === 'add') { journal.push({ id: genId('je'), date: new Date().toISOString(), description: `Stock in (${reasonText}): ${qty} ${item.unit} ${item.name}`, entries: [{ account: inventoryAccount, debit: value, credit: 0 }, { account: 'Cash', debit: 0, credit: value }] }); item.stock = parseFloat((item.stock + qty).toFixed(3)); }
+        else { journal.push({ id: genId('je'), date: new Date().toISOString(), description: `Stock out (${reasonText}): ${qty} ${item.unit} ${item.name}`, entries: [{ account: 'Wastage Expense', debit: value, credit: 0 }, { account: inventoryAccount, debit: 0, credit: value }] }); item.stock = parseFloat((item.stock - qty).toFixed(3)); }
+        renderAll(); closeModal(); showToast(`Stock ${action === 'add' ? 'added' : 'removed'}`);
+      };
+      openModal(); updatePreview();
+    }
+
+    function openRawModal(id, presetType) {
+      const isEdit = !!id;
+      const item = isEdit ? rawSpices.find(r => r.id === id) : { name: '', stock: 0, unit: units[0] || 'kg', costPerUnit: 0, type: presetType || 'raw' };
+      if (!item) return;
+      modalTitle.textContent = isEdit ? 'Edit Item' : 'Add Item';
+      const stockField = isEdit ? `<div class="small-note" style="margin-top: 0.5rem; background: #f3f7fb; padding: 0.7rem 0.9rem; border-radius: 10px; border-left: 3px solid #99b88b;">To add or remove stock, use the <i class="fas fa-right-left"></i> Stock button on the item row.</div>` : `<div class="form-group"><label>Initial stock</label><input id="f_stock" type="number" value="0" step="0.01" inputmode="decimal"></div>`;
+      modalBody.innerHTML = `<div class="form-group"><label>Name</label><input id="f_name" type="text" value="${escapeAttr(item.name)}" placeholder="e.g. 100g Polythene Packet"></div><div class="form-row"><div class="form-group"><label>Type</label><select id="f_type"><option value="raw" ${item.type !== 'packaging' ? 'selected' : ''}>Raw material (spice)</option><option value="packaging" ${item.type === 'packaging' ? 'selected' : ''}>Packaging (packet / label)</option></select></div></div><div class="form-row"><div class="form-group"><label>Unit</label><select id="f_unit">${unitOptions(item.unit)}</select></div><div class="form-group"><label>Cost per unit (LKR)</label><input id="f_cost" type="number" value="${item.costPerUnit}" step="0.01" inputmode="decimal"></div></div>${stockField}`;
+      modalSave.onclick = () => {
+        const name = document.getElementById('f_name').value.trim();
+        if (!name) { showToast('Name is required', true); return; }
+        const data = { name, unit: document.getElementById('f_unit').value, costPerUnit: parseFloat(document.getElementById('f_cost').value) || 0, type: document.getElementById('f_type').value };
+        if (isEdit) { Object.assign(item, data); renderAll(); closeModal(); showToast('Updated'); }
+        else { data.stock = parseFloat(document.getElementById('f_stock').value) || 0; const newItem = { id: genId('raw'), ...data }; rawSpices.push(newItem); if (data.stock > 0 && data.costPerUnit > 0) { const invAccount = data.type === 'packaging' ? 'Packaging Inventory' : 'Raw Materials Inventory', value = round2(data.stock * data.costPerUnit); journal.push({ id: genId('je'), date: new Date().toISOString(), description: `Opening stock for ${name}`, entries: [{ account: invAccount, debit: value, credit: 0 }, { account: "Owner's Equity", debit: 0, credit: value }] }); } renderAll(); closeModal(); showToast('Added'); }
+      };
+      openModal();
+    }
+
+    function renderRecipeEditor() {
+      const container = document.getElementById('recipeEditor'); if (!container) return;
+      if (!editingRecipe.length) { container.innerHTML = '<div class="small-note" style="margin:0;">No materials yet. Tap "Add ingredient".</div>'; return; }
+      if (rawSpices.length === 0) { container.innerHTML = '<div style="color:#a6690e; padding:0.5rem 0.8rem; background:#fef1d6; border-radius:8px; font-size:0.82rem;">No raw materials available.</div>'; return; }
+      container.innerHTML = editingRecipe.map((r, idx) => { const raws = rawSpices.filter(m => m.type !== 'packaging'), pkgs = rawSpices.filter(m => m.type === 'packaging'); let opts = ''; if (raws.length) { opts += `<optgroup label="Raw Materials">`; opts += raws.map(m => `<option value="${escapeAttr(m.id)}" ${m.id === r.materialId ? 'selected' : ''}>${escapeHtml(m.name)} (${escapeHtml(m.unit)})</option>`).join(''); opts += `</optgroup>`; } if (pkgs.length) { opts += `<optgroup label="Packaging">`; opts += pkgs.map(m => `<option value="${escapeAttr(m.id)}" ${m.id === r.materialId ? 'selected' : ''}>${escapeHtml(m.name)} (${escapeHtml(m.unit)})</option>`).join(''); opts += `</optgroup>`; } return `<div class="recipe-row"><select data-recipe-idx="${idx}" data-recipe-field="materialId">${opts}</select><input data-recipe-idx="${idx}" data-recipe-field="qtyPerUnit" type="number" value="${r.qtyPerUnit}" step="0.001" min="0" inputmode="decimal" placeholder="Qty"><button type="button" class="icon-btn danger" data-recipe-remove="${idx}" title="Remove"><i class="fas fa-xmark"></i></button></div>`; }).join('');
+    }
+    function attachRecipeEditorListeners() {
+      const container = document.getElementById('recipeEditor'); if (!container) return;
+      container.addEventListener('change', (e) => { const el = e.target; if (el.dataset.recipeIdx !== undefined) { const idx = parseInt(el.dataset.recipeIdx, 10), field = el.dataset.recipeField; if (field === 'materialId') editingRecipe[idx].materialId = el.value; else if (field === 'qtyPerUnit') editingRecipe[idx].qtyPerUnit = parseFloat(el.value) || 0; } });
+      container.addEventListener('click', (e) => { const btn = e.target.closest('button[data-recipe-remove]'); if (btn) { editingRecipe.splice(parseInt(btn.dataset.recipeRemove, 10), 1); renderRecipeEditor(); } });
+    }
+
+    function openProductModal(id) {
+      const isEdit = !!id;
+      const item = isEdit ? products.find(p => p.id === id) : { name: '', stock: 0, unit: units[0] || 'pack', wholesalePrice: 0, outletPrice: 0, recipe: [] };
+      if (!item) return;
+      editingRecipe = (item.recipe || []).map(r => ({ ...r }));
+      modalTitle.textContent = isEdit ? 'Edit Product' : 'Add Product';
+      const stockField = isEdit ? `<div class="small-note" style="margin-top: 0.5rem; background: #f3f7fb; padding: 0.7rem 0.9rem; border-radius: 10px; border-left: 3px solid #99b88b;">To add or remove stock, use the <i class="fas fa-right-left"></i> Stock button on the product row.</div>` : `<div class="form-group"><label>Initial stock</label><input id="f_stock" type="number" value="0" step="1" inputmode="numeric"></div>`;
+      modalBody.innerHTML = `<div class="form-group"><label>Name</label><input id="f_name" type="text" value="${escapeAttr(item.name)}" placeholder="e.g. Chilli Powder 100g"></div><div class="form-row"><div class="form-group"><label>Unit</label><select id="f_unit">${unitOptions(item.unit)}</select></div></div><div class="form-row"><div class="form-group"><label>Wholesale price (LKR)</label><input id="f_ws" type="number" value="${item.wholesalePrice}" step="0.01" inputmode="decimal"></div><div class="form-group"><label>Outlet price (LKR)</label><input id="f_out" type="number" value="${item.outletPrice}" step="0.01" inputmode="decimal"></div></div>${stockField}<div style="margin-top: 1rem; border-top: 2px solid #f0e3c9; padding-top: 1rem;"><div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; gap: 0.5rem;"><label style="font-weight: 600; color: #3f5568; font-size: 0.85rem;">Recipe — materials needed per 1 unit</label><button type="button" class="btn small" id="addRecipeEntry"><i class="fas fa-plus"></i> Add ingredient</button></div><div id="recipeEditor"></div><div class="small-note" style="margin-top: 0.5rem;">For a 100g packet: add loose chilli (qty 0.1), 100g packet (qty 1), and 100g label (qty 1).</div></div>`;
+      renderRecipeEditor(); attachRecipeEditorListeners();
+      document.getElementById('addRecipeEntry').addEventListener('click', () => { if (rawSpices.length === 0) { showToast('Add raw materials first', true); return; } editingRecipe.push({ materialId: rawSpices[0].id, qtyPerUnit: 1 }); renderRecipeEditor(); });
+      modalSave.onclick = () => {
+        const name = document.getElementById('f_name').value.trim();
+        if (!name) { showToast('Name is required', true); return; }
+        const cleanRecipe = editingRecipe.filter(r => r.materialId && r.qtyPerUnit > 0).map(r => ({ materialId: r.materialId, qtyPerUnit: r.qtyPerUnit }));
+        const data = { name, unit: document.getElementById('f_unit').value, wholesalePrice: parseFloat(document.getElementById('f_ws').value) || 0, outletPrice: parseFloat(document.getElementById('f_out').value) || 0, recipe: cleanRecipe };
+        if (isEdit) { Object.assign(item, data); renderAll(); closeModal(); showToast('Updated'); }
+        else { data.stock = parseInt(document.getElementById('f_stock').value) || 0; const newItem = { id: genId('prod'), ...data }; products.push(newItem); if (data.stock > 0) { const unitCost = productUnitCost(newItem), value = round2(data.stock * unitCost); if (value > 0) journal.push({ id: genId('je'), date: new Date().toISOString(), description: `Opening stock for ${name}`, entries: [{ account: 'Finished Goods Inventory', debit: value, credit: 0 }, { account: "Owner's Equity", debit: 0, credit: value }] }); } renderAll(); closeModal(); showToast('Added'); }
+      };
+      openModal();
+    }
+
+    function openUnitModal(oldName) {
+      const isEdit = !!oldName;
+      modalTitle.textContent = isEdit ? 'Rename Unit' : 'Add Unit';
+      modalBody.innerHTML = `<div class="form-group"><label>Unit name</label><input id="f_unit" type="text" value="${escapeAttr(oldName || '')}" placeholder="e.g. pack, bottle, 100g"></div><div class="small-note">Renaming updates all items that use this unit. Deleting is only possible if no items use it.</div>`;
+      modalSave.onclick = () => {
+        const name = document.getElementById('f_unit').value.trim();
+        if (!name) { showToast('Name is required', true); return; }
+        if (isEdit) { if (name === oldName) { closeModal(); return; } if (units.includes(name)) { showToast('That unit already exists', true); return; } const idx = units.indexOf(oldName); if (idx >= 0) units[idx] = name; rawSpices.forEach(r => { if (r.unit === oldName) r.unit = name; }); products.forEach(p => { if (p.unit === oldName) p.unit = name; }); }
+        else { if (units.includes(name)) { showToast('That unit already exists', true); return; } units.push(name); }
+        renderAll(); closeModal(); showToast(isEdit ? 'Updated' : 'Added');
+      };
+      openModal();
+    }
+
+    function openClientModal(id) {
+      const isEdit = !!id;
+      const item = isEdit ? clients.find(c => c.id === id) : { name: '', phone: '', email: '', address: '', type: 'wholesale', notes: '' };
+      if (!item) return;
+      modalTitle.textContent = isEdit ? 'Edit Client' : 'Add Client';
+      modalBody.innerHTML = `<div class="form-group"><label>Name</label><input id="f_name" type="text" value="${escapeAttr(item.name)}" placeholder="e.g. Perera Stores"></div><div class="form-row"><div class="form-group"><label>Phone</label><input id="f_phone" type="tel" value="${escapeAttr(item.phone)}" placeholder="0771234567"></div><div class="form-group"><label>Type</label><select id="f_type"><option value="wholesale" ${item.type === 'wholesale' ? 'selected' : ''}>Wholesale</option><option value="retail" ${item.type === 'retail' ? 'selected' : ''}>Retail</option><option value="outlet" ${item.type === 'outlet' ? 'selected' : ''}>Outlet / Walk-in</option><option value="other" ${item.type === 'other' ? 'selected' : ''}>Other</option></select></div></div><div class="form-group"><label>Email (optional)</label><input id="f_email" type="email" value="${escapeAttr(item.email)}" placeholder="optional"></div><div class="form-group"><label>Address (optional)</label><input id="f_address" type="text" value="${escapeAttr(item.address)}" placeholder="optional"></div><div class="form-group"><label>Notes (optional)</label><input id="f_notes" type="text" value="${escapeAttr(item.notes)}" placeholder="optional"></div>`;
+      modalSave.onclick = () => {
+        const name = document.getElementById('f_name').value.trim();
+        if (!name) { showToast('Name is required', true); return; }
+        const data = { name, phone: document.getElementById('f_phone').value.trim(), email: document.getElementById('f_email').value.trim(), address: document.getElementById('f_address').value.trim(), type: document.getElementById('f_type').value, notes: document.getElementById('f_notes').value.trim() };
+        let newClientId = null;
+        if (isEdit) Object.assign(item, data);
+        else { const newClient = { id: genId('cli'), ...data }; clients.push(newClient); newClientId = newClient.id; }
+        renderAll(); closeModal(); showToast(isEdit ? 'Updated' : 'Added');
+        if (!isEdit && _pendingClientSelectId && newClientId) { const sel = document.getElementById(_pendingClientSelectId); if (sel) sel.value = newClientId; _pendingClientSelectId = null; }
+      };
+      openModal();
+    }
+
+    function openClientView(id) {
+      const c = clients.find(x => x.id === id); if (!c) return;
+      const purchases = salesLog.filter(s => s.clientId === id), total = purchases.reduce((sum, s) => sum + s.total, 0);
+      modalTitle.textContent = 'Client: ' + c.name;
+      const rows = !purchases.length ? `<tr><td colspan="4" style="text-align:center;color:#888;">No purchases yet</td></tr>` : purchases.slice().reverse().map(s => `<tr><td>${escapeHtml(s.channel)}</td><td>${escapeHtml(s.product)}</td><td>${s.qty}</td><td>${formatLKR(s.total)}</td></tr>`).join('');
+      modalBody.innerHTML = `<div style="margin-bottom: 1rem; line-height: 1.7; font-size: 0.88rem; color: #526477;"><div><strong>Phone:</strong> ${escapeHtml(c.phone || '—')}</div>${c.email ? `<div><strong>Email:</strong> ${escapeHtml(c.email)}</div>` : ''}${c.address ? `<div><strong>Address:</strong> ${escapeHtml(c.address)}</div>` : ''}${c.notes ? `<div><strong>Notes:</strong> ${escapeHtml(c.notes)}</div>` : ''}<div style="margin-top:0.5rem;"><strong>Total purchases:</strong> ${formatLKR(total)} (${purchases.length} order${purchases.length !== 1 ? 's' : ''})</div></div><div class="table-scroll"><table style="min-width: 380px;"><thead><tr><th>Channel</th><th>Product</th><th>Qty</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      modalSave.textContent = 'Close'; modalSave.classList.remove('danger'); modalSave.onclick = () => closeModal(); modalCancel.style.display = 'none'; openModal();
+    }
+
+    function openSaleModal(idx) {
+      const s = salesLog[idx]; if (!s) return;
+      let prod = products.find(p => p.id === s.productId); if (!prod) prod = products.find(p => p.name === s.product);
+      const clientOpts = `<option value="">— No client —</option>` + clients.map(c => `<option value="${c.id}" ${c.id === s.clientId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+      modalTitle.textContent = 'Edit Sale';
+      modalBody.innerHTML = `<div class="form-group"><label>Product</label><input type="text" value="${escapeAttr(s.product)}" disabled></div><div class="form-group"><label>Channel</label><input type="text" value="${escapeAttr(s.channel)}" disabled></div><div class="form-group"><label>Client (optional)</label><select id="f_client">${clientOpts}</select></div><div class="form-row"><div class="form-group"><label>Quantity</label><input id="f_qty" type="number" value="${s.qty}" min="1" step="1" inputmode="numeric"></div><div class="form-group"><label>Unit Price (LKR)</label><input id="f_price" type="number" value="${s.unitPrice}" step="0.01" inputmode="decimal"></div></div><div class="small-note">Stock adjusts automatically.</div>`;
+      modalSave.onclick = () => {
+        const newQty = parseInt(document.getElementById('f_qty').value) || 0, newPrice = parseFloat(document.getElementById('f_price').value) || 0, newClientId = document.getElementById('f_client').value || null;
+        if (newQty <= 0) { showToast('Quantity must be positive', true); return; }
+        if (newPrice < 0) { showToast('Price cannot be negative', true); return; }
+        if (prod) { if (newQty > s.qty) { const extra = newQty - s.qty; if (prod.stock < extra) { showToast(`Insufficient stock. Only ${prod.stock + s.qty} available.`, true); return; } } prod.stock = prod.stock + s.qty - newQty; }
+        const newClient = newClientId ? clients.find(c => c.id === newClientId) : null;
+        s.qty = newQty; s.unitPrice = newPrice; s.total = round2(newQty * newPrice); s.clientId = newClientId; s.client = newClient ? newClient.name : '';
+        renderAll(); closeModal(); showToast('Sale updated');
+      };
+      openModal();
+    }
+
+    function deleteRaw(id) { const r = rawSpices.find(x => x.id === id); if (!r) return; const usedIn = products.filter(p => p.recipe && p.recipe.some(rc => rc.materialId === id)); let extra = ''; if (usedIn.length > 0) extra = `<br><br><b style="color:#a6690e;">Warning:</b> ${usedIn.length} product${usedIn.length > 1 ? 's use' : ' uses'} this material in the recipe.`; showConfirm('Delete Item', `Delete "<b>${escapeHtml(r.name)}</b>"?${extra}`, 'Delete', () => { rawSpices = rawSpices.filter(x => x.id !== id); renderAll(); showToast('Deleted'); }); }
+    function deleteProduct(id) { const p = products.find(x => x.id === id); if (!p) return; showConfirm('Delete Product', `Delete "<b>${escapeHtml(p.name)}</b>"?`, 'Delete', () => { products = products.filter(x => x.id !== id); renderAll(); showToast('Deleted'); }); }
+    function deleteUnit(name) { const usedBy = rawSpices.filter(r => r.unit === name).length + products.filter(p => p.unit === name).length; if (usedBy > 0) { showToast(`Cannot delete: ${usedBy} item(s) use "${name}"`, true); return; } showConfirm('Delete Unit', `Delete unit "<b>${escapeHtml(name)}</b>"?`, 'Delete', () => { units = units.filter(u => u !== name); renderAll(); showToast('Deleted'); }); }
+    function deleteClient(id) { const c = clients.find(x => x.id === id); if (!c) return; const hasSales = salesLog.some(s => s.clientId === id); let extra = ''; if (hasSales) extra = `<br><br><b style="color:#a6690e;">Note:</b> Sales to this client will lose their client link.`; showConfirm('Delete Client', `Delete "<b>${escapeHtml(c.name)}</b>"?${extra}`, 'Delete', () => { clients = clients.filter(x => x.id !== id); salesLog.forEach(s => { if (s.clientId === id) { s.clientId = null; s.client = ''; } }); renderAll(); showToast('Deleted'); }); }
+
+    document.addEventListener('click', (e) => {
+      const subBtn = e.target.closest('.sub-tab-btn');
+      if (subBtn) { const subtab = subBtn.dataset.subtab; document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.toggle('active', b === subBtn)); document.querySelectorAll('.sub-panel').forEach(p => p.classList.toggle('active', p.id === 'subtab-' + subtab)); return; }
+      const btn = e.target.closest('button[data-action]'); if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'edit-raw') { e.preventDefault(); openRawModal(btn.dataset.id); }
+      else if (action === 'del-raw') { e.preventDefault(); deleteRaw(btn.dataset.id); }
+      else if (action === 'edit-prod') { e.preventDefault(); openProductModal(btn.dataset.id); }
+      else if (action === 'del-prod') { e.preventDefault(); deleteProduct(btn.dataset.id); }
+      else if (action === 'stock-raw') { e.preventDefault(); openStockModal(btn.dataset.id, 'raw'); }
+      else if (action === 'stock-prod') { e.preventDefault(); openStockModal(btn.dataset.id, 'product'); }
+      else if (action === 'edit-unit') { e.preventDefault(); openUnitModal(btn.dataset.unit); }
+      else if (action === 'del-unit') { e.preventDefault(); deleteUnit(btn.dataset.unit); }
+      else if (action === 'edit-sale') { e.preventDefault(); openSaleModal(parseInt(btn.dataset.idx, 10)); }
+      else if (action === 'edit-selected-product') { e.preventDefault(); const sel = document.getElementById(btn.dataset.target); if (sel && sel.value) openProductModal(sel.value); else showToast('No product selected', true); }
+      else if (action === 'add-raw-item') { e.preventDefault(); openRawModal(null, 'raw'); }
+      else if (action === 'add-packaging-item') { e.preventDefault(); openRawModal(null, 'packaging'); }
+      else if (action === 'add-client') { e.preventDefault(); _pendingClientSelectId = btn.dataset.target || null; openClientModal(); }
+      else if (action === 'view-client') { e.preventDefault(); openClientView(btn.dataset.id); }
+      else if (action === 'edit-client') { e.preventDefault(); openClientModal(btn.dataset.id); }
+      else if (action === 'del-client') { e.preventDefault(); deleteClient(btn.dataset.id); }
+    });
+
+    document.getElementById('addRawBtn').addEventListener('click', () => openRawModal());
+    document.getElementById('addProductBtn').addEventListener('click', () => openProductModal());
+    document.getElementById('addUnitBtn').addEventListener('click', () => openUnitModal());
+    document.getElementById('addClientBtn').addEventListener('click', () => openClientModal());
+
+    function exportData() {
+      const data = { version: 5, exportedAt: new Date().toISOString(), rawSpices, products, units, salesLog, journal, clients };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `dinsara-products-backup-${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); showToast('Backup downloaded');
+    }
+    document.getElementById('exportBtn').addEventListener('click', exportData);
+    document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
+    document.getElementById('importFile').addEventListener('change', (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try { const d = migrate(JSON.parse(ev.target.result)); showConfirm('Import Backup', `Import <b>${d.rawSpices.length}</b> raw/packaging items, <b>${d.products.length}</b> products, <b>${d.clients.length}</b> clients, <b>${d.units.length}</b> units?<br>Current data will be replaced.`, 'Import', () => { rawSpices = d.rawSpices; products = d.products; units = d.units; salesLog = d.salesLog; clients = d.clients; if (Array.isArray(d.journal) && d.journal.length > 0) journal = d.journal; else { journal = []; const op = createOpeningEntry(); if (op) journal.push(op); } renderAll(); showToast('Import successful'); }); }
+        catch (err) { showToast('Import failed: ' + err.message, true); }
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      showConfirm('Reset to Defaults', 'Reset <b>ALL</b> data to defaults?<br>This erases your products, raw materials, clients, sales and journal.', 'Reset', () => {
+        rawSpices = DEFAULT_RAW.map(r => ({ ...clone(r), id: r.id || genId('raw') }));
+        products = DEFAULT_PRODUCTS.map(p => ({ ...clone(p), id: p.id || genId('prod') }));
+        clients = DEFAULT_CLIENTS.map(c => ({ ...clone(c), id: c.id || genId('cli') }));
+        units = [...DEFAULT_UNITS]; salesLog = []; journal = [];
+        const op = createOpeningEntry(); if (op) journal.push(op);
+        renderAll(); showToast('Data reset');
+      });
+    });
+
+    const menuBtn = document.getElementById('menuBtn'), menuDrawer = document.getElementById('menuDrawer'), menuOverlay = document.getElementById('menuOverlay');
+    const menuItems = document.querySelectorAll('#menuList li'), panels = document.querySelectorAll('.panel');
+    function openMenu() { menuDrawer.classList.add('open'); menuOverlay.classList.add('open'); }
+    function closeMenu() { menuDrawer.classList.remove('open'); menuOverlay.classList.remove('open'); }
+    menuBtn.addEventListener('click', openMenu); menuOverlay.addEventListener('click', closeMenu);
+    function showTab(tabName) { panels.forEach(p => p.classList.toggle('active', p.id === tabName)); menuItems.forEach(m => m.classList.toggle('active', m.getAttribute('data-tab') === tabName)); closeMenu(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    menuItems.forEach(item => item.addEventListener('click', () => showTab(item.getAttribute('data-tab'))));
+
+    function updateOnlineStatus() { const banner = document.getElementById('offlineBanner'); if (navigator.onLine) banner.classList.remove('show'); else banner.classList.add('show'); }
+    window.addEventListener('online', updateOnlineStatus); window.addEventListener('offline', updateOnlineStatus);
+
+    document.addEventListener('keydown', (e) => {
+      const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); } }
+    });
+
+    if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW failed:', err)); }); }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      loadUndoHistory();
+      document.getElementById('produceBtn').addEventListener('click', manufacture);
+      document.getElementById('wholesaleBtn').addEventListener('click', sellWholesale);
+      document.getElementById('outletBtn').addEventListener('click', sellOutlet);
+      document.getElementById('mfgProduct').addEventListener('change', renderRecipePreview);
+      document.getElementById('mfgQty').addEventListener('input', renderRecipePreview);
+      loadSavedGdriveToken();
+      setTimeout(initGdriveAuth, 800);
+      updateGdriveUI();
+      document.getElementById('gdriveSignInBtn')?.addEventListener('click', gdriveSignIn);
+      document.getElementById('gdriveSyncBtn')?.addEventListener('click', async () => { await gdrivePull(); await gdrivePush(); });
+      document.getElementById('gdriveSignOutBtn')?.addEventListener('click', gdriveSignOut);
+      document.getElementById('undoBtn').addEventListener('click', undo);
+      document.getElementById('redoBtn').addEventListener('click', redo);
+      renderAll(); updateHistoryButtons(); updateOnlineStatus();
+    });
+  </script>
+</body>
+</html>
