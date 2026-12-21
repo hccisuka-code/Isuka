@@ -1,1 +1,238 @@
+    const DEFAULT_UNITS = ['kg', 'g', 'pack', 'pcs', 'bottle'];
+    const DEFAULT_RAW = [
+      { id: 'raw_chilli', name: 'Chilli Powder (loose)', stock: 5, unit: 'kg', costPerUnit: 1200, type: 'raw' },
+      { id: 'raw_cinnamon', name: 'Cinnamon Powder (loose)', stock: 3, unit: 'kg', costPerUnit: 2500, type: 'raw' },
+      { id: 'raw_cardamom', name: 'Cardamom Powder (loose)', stock: 1, unit: 'kg', costPerUnit: 8000, type: 'raw' },
+      { id: 'raw_pepper', name: 'Pepper Powder (loose)', stock: 2, unit: 'kg', costPerUnit: 1800, type: 'raw' },
+      { id: 'raw_pkt_100', name: '100g Polythene Packet', stock: 500, unit: 'pcs', costPerUnit: 15, type: 'packaging' },
+      { id: 'raw_lbl_100', name: '100g Label', stock: 500, unit: 'pcs', costPerUnit: 5, type: 'packaging' },
+      { id: 'raw_pkt_50', name: '50g Polythene Packet', stock: 300, unit: 'pcs', costPerUnit: 10, type: 'packaging' },
+      { id: 'raw_lbl_50', name: '50g Label', stock: 300, unit: 'pcs', costPerUnit: 3, type: 'packaging' },
+      { id: 'raw_pkt_200', name: '200g Polythene Packet', stock: 200, unit: 'pcs', costPerUnit: 20, type: 'packaging' },
+      { id: 'raw_lbl_200', name: '200g Label', stock: 200, unit: 'pcs', costPerUnit: 6, type: 'packaging' }
+    ];
+    const DEFAULT_PRODUCTS = [
+      { id: 'prod_chilli_100', name: 'Chilli Powder 100g', stock: 0, unit: 'pack', wholesalePrice: 200, outletPrice: 250, recipe: [{ materialId: 'raw_chilli', qtyPerUnit: 0.1 }, { materialId: 'raw_pkt_100', qtyPerUnit: 1 }, { materialId: 'raw_lbl_100', qtyPerUnit: 1 }] },
+      { id: 'prod_cinnamon_100', name: 'Cinnamon Powder 100g', stock: 0, unit: 'pack', wholesalePrice: 450, outletPrice: 550, recipe: [{ materialId: 'raw_cinnamon', qtyPerUnit: 0.1 }, { materialId: 'raw_pkt_100', qtyPerUnit: 1 }, { materialId: 'raw_lbl_100', qtyPerUnit: 1 }] },
+      { id: 'prod_cardamom_50', name: 'Cardamom Powder 50g', stock: 0, unit: 'pack', wholesalePrice: 500, outletPrice: 600, recipe: [{ materialId: 'raw_cardamom', qtyPerUnit: 0.05 }, { materialId: 'raw_pkt_50', qtyPerUnit: 1 }, { materialId: 'raw_lbl_50', qtyPerUnit: 1 }] },
+      { id: 'prod_pepper_200', name: 'Pepper Powder 200g', stock: 0, unit: 'pack', wholesalePrice: 500, outletPrice: 600, recipe: [{ materialId: 'raw_pepper', qtyPerUnit: 0.2 }, { materialId: 'raw_pkt_200', qtyPerUnit: 1 }, { materialId: 'raw_lbl_200', qtyPerUnit: 1 }] }
+    ];
+    const DEFAULT_CLIENTS = [
+      { id: 'cli_perera', name: 'Perera Stores', phone: '0771234567', email: '', address: 'Colombo 03', type: 'wholesale', notes: '' },
+      { id: 'cli_nimal', name: 'Nimal Silva', phone: '0712345678', email: '', address: 'Kandy', type: 'retail', notes: '' }
+    ];
+    const STORAGE_KEY = 'ceylonSpiceERP_v5';
+    const GOOGLE_CLIENT_ID = 'YOUR_CLIENT_ID_HERE.apps.googleusercontent.com';
+    const SYNC_FILE_NAME = 'dinsara-sync.json';
+    const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+    const UNDO_STORAGE_KEY = 'ceylonSpiceERP_undo_v1';
+    let rawSpices = [], products = [], units = [...DEFAULT_UNITS], salesLog = [], journal = [], clients = [];
+    let editingRecipe = [], _pendingClientSelectId = null;
+    let gdriveToken = null, gdriveTokenClient = null, gdriveFileId = null, gdriveSignedIn = false;
+    const MAX_HISTORY = 40;
+    let undoStack = [], redoStack = [], _lastSavedState = null, _inUndoRestore = false;
 
+    function genId(p) { return p + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function escapeAttr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function formatLKR(v) { return 'LKR ' + Number(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    function round2(v) { return Math.round(v * 100) / 100; }
+    function detectType(r) { const n = (r.name || '').toLowerCase(); if (/\b(packet|label|pouch|bag|box|bottle|jar|poly|polythene)\b/.test(n)) return 'packaging'; if (r.unit === 'kg' || r.unit === 'g') return 'raw'; if (r.unit === 'pcs') return 'packaging'; return 'raw'; }
+    function productUnitCost(p) { if (!p.recipe || !p.recipe.length) return 0; return p.recipe.reduce((s, e) => { const m = rawSpices.find(r => r.id === e.materialId); return s + (m ? e.qtyPerUnit * m.costPerUnit : 0); }, 0); }
+
+    function createOpeningEntry() {
+      const rawValue = round2(rawSpices.filter(r => r.type !== 'packaging').reduce((s, r) => s + r.stock * r.costPerUnit, 0));
+      const pkValue = round2(rawSpices.filter(r => r.type === 'packaging').reduce((s, r) => s + r.stock * r.costPerUnit, 0));
+      const finishedValue = round2(products.reduce((s, p) => s + p.stock * productUnitCost(p), 0));
+      const total = round2(rawValue + pkValue + finishedValue);
+      if (total === 0) return null;
+      const entries = [];
+      if (rawValue > 0) entries.push({ account: 'Raw Materials Inventory', debit: rawValue, credit: 0 });
+      if (pkValue > 0) entries.push({ account: 'Packaging Inventory', debit: pkValue, credit: 0 });
+      if (finishedValue > 0) entries.push({ account: 'Finished Goods Inventory', debit: finishedValue, credit: 0 });
+      entries.push({ account: "Owner's Equity", debit: 0, credit: total });
+      return { id: genId('je'), date: new Date().toISOString(), description: 'Opening balance', isOpening: true, entries };
+    }
+    function createManufactureEntry(prod, qty, plan) {
+      const totalCost = round2(plan.reduce((s, { mat, needed }) => s + needed * mat.costPerUnit, 0));
+      const rawCredit = round2(plan.reduce((s, { mat, needed }) => s + (mat.type !== 'packaging' ? needed * mat.costPerUnit : 0), 0));
+      const pkCredit = round2(plan.reduce((s, { mat, needed }) => s + (mat.type === 'packaging' ? needed * mat.costPerUnit : 0), 0));
+      const entries = [{ account: 'Finished Goods Inventory', debit: totalCost, credit: 0 }];
+      if (rawCredit > 0) entries.push({ account: 'Raw Materials Inventory', debit: 0, credit: rawCredit });
+      if (pkCredit > 0) entries.push({ account: 'Packaging Inventory', debit: 0, credit: pkCredit });
+      return { id: genId('je'), date: new Date().toISOString(), description: `Manufactured ${qty} × ${prod.name}`, entries };
+    }
+    function createSaleEntry(prod, qty, unitPrice, channel, clientName) {
+      const revenue = round2(qty * unitPrice), cost = round2(qty * productUnitCost(prod));
+      const desc = clientName ? `${channel} sale to ${clientName}: ${qty} × ${prod.name}` : `${channel} sale: ${qty} × ${prod.name} @ ${formatLKR(unitPrice)}`;
+      return { id: genId('je'), date: new Date().toISOString(), description: desc, entries: [
+        { account: 'Cash', debit: revenue, credit: 0 }, { account: 'Sales Revenue', debit: 0, credit: revenue },
+        { account: 'Cost of Goods Sold', debit: cost, credit: 0 }, { account: 'Finished Goods Inventory', debit: 0, credit: cost }
+      ] };
+    }
+    function computeAccountBalances() { const b = {}; for (const je of journal) for (const e of je.entries) { if (!b[e.account]) b[e.account] = { debit: 0, credit: 0 }; b[e.account].debit = round2(b[e.account].debit + e.debit); b[e.account].credit = round2(b[e.account].credit + e.credit); } return b; }
+
+    function migrate(d) {
+      if (!Array.isArray(d.units) || !d.units.length) d.units = [...DEFAULT_UNITS];
+      if (Array.isArray(d.rawSpices)) d.rawSpices = d.rawSpices.map(r => { const item = { id: r.id || genId('raw'), name: r.name || 'Unnamed', stock: Number(r.stock) || 0, unit: r.unit || 'kg', costPerUnit: Number(r.costPerUnit ?? r.costPerKg ?? 0) }; item.type = r.type === 'packaging' ? 'packaging' : (r.type === 'raw' ? 'raw' : detectType(item)); return item; }); else d.rawSpices = [];
+      if (Array.isArray(d.products)) d.products = d.products.map(p => ({ id: p.id || genId('prod'), name: p.name || 'Unnamed', stock: Number(p.stock) || 0, unit: p.unit || 'pack', wholesalePrice: Number(p.wholesalePrice) || 0, outletPrice: Number(p.outletPrice) || 0, recipe: Array.isArray(p.recipe) ? p.recipe.filter(r => r && r.materialId).map(r => ({ materialId: String(r.materialId), qtyPerUnit: Number(r.qtyPerUnit) || 0 })) : [] })); else d.products = [];
+      if (!Array.isArray(d.salesLog)) d.salesLog = [];
+      if (Array.isArray(d.journal)) d.journal = d.journal; else d.journal = null;
+      if (Array.isArray(d.clients)) d.clients = d.clients.map(c => ({ id: c.id || genId('cli'), name: c.name || 'Unnamed', phone: c.phone || '', email: c.email || '', address: c.address || '', type: c.type || 'wholesale', notes: c.notes || '' })); else d.clients = [];
+      d.salesLog = d.salesLog.map(s => ({ ...s, clientId: s.clientId || null, client: s.client || '' }));
+      return d;
+    }
+
+    function captureState() { return JSON.stringify({ rawSpices, products, units, salesLog, journal, clients }); }
+    function restoreState(str) { const d = JSON.parse(str); rawSpices = d.rawSpices || []; products = d.products || []; units = d.units || [...DEFAULT_UNITS]; salesLog = d.salesLog || []; journal = d.journal || []; clients = d.clients || []; }
+    function updateHistoryButtons() { const u = document.getElementById('undoBtn'), r = document.getElementById('redoBtn'); if (u) u.disabled = undoStack.length === 0; if (r) r.disabled = redoStack.length === 0; }
+    function saveUndoHistory() { try { const trimmed = { undoStack: undoStack.slice(-20), redoStack: redoStack.slice(-10) }; localStorage.setItem(UNDO_STORAGE_KEY, JSON.stringify(trimmed)); } catch (e) { console.warn('Save undo history failed:', e); } }
+    function loadUndoHistory() { try { const saved = localStorage.getItem(UNDO_STORAGE_KEY); if (saved) { const d = JSON.parse(saved); if (Array.isArray(d.undoStack)) undoStack = d.undoStack; if (Array.isArray(d.redoStack)) redoStack = d.redoStack; } } catch (e) { console.warn('Load undo history failed:', e); } }
+    function undo() { if (!undoStack.length) return; closeModal(); _inUndoRestore = true; try { redoStack.push(captureState()); const prev = undoStack.pop(); restoreState(prev); renderAll(); } finally { _inUndoRestore = false; } updateHistoryButtons(); showToast('Undone'); }
+    function redo() { if (!redoStack.length) return; closeModal(); _inUndoRestore = true; try { undoStack.push(captureState()); const next = redoStack.pop(); restoreState(next); renderAll(); } finally { _inUndoRestore = false; } updateHistoryButtons(); showToast('Redone'); }
+
+    function loadData() {
+      try { const saved = localStorage.getItem(STORAGE_KEY); if (saved) { const d = migrate(JSON.parse(saved)); rawSpices = d.rawSpices; products = d.products; units = d.units; salesLog = d.salesLog; clients = d.clients; if (Array.isArray(d.journal)) { journal = d.journal; if (journal.length === 0) { const op = createOpeningEntry(); if (op) journal.push(op); } } else { journal = []; const op = createOpeningEntry(); if (op) journal.push(op); } _lastSavedState = captureState(); return; } } catch (e) { console.warn('Load failed:', e); }
+      rawSpices = DEFAULT_RAW.map(r => ({ ...clone(r), id: r.id || genId('raw') }));
+      products = DEFAULT_PRODUCTS.map(p => ({ ...clone(p), id: p.id || genId('prod') }));
+      clients = DEFAULT_CLIENTS.map(c => ({ ...clone(c), id: c.id || genId('cli') }));
+      units = [...DEFAULT_UNITS]; salesLog = []; journal = [];
+      const op = createOpeningEntry(); if (op) journal.push(op);
+      _lastSavedState = captureState(); saveData();
+    }
+
+    function saveData() {
+      try {
+        const current = captureState();
+        if (_inUndoRestore) { _lastSavedState = current; localStorage.setItem(STORAGE_KEY, current); saveUndoHistory(); return; }
+        if (_lastSavedState !== null && current !== _lastSavedState) { undoStack.push(_lastSavedState); if (undoStack.length > MAX_HISTORY) undoStack.shift(); redoStack = []; }
+        _lastSavedState = current;
+        localStorage.setItem(STORAGE_KEY, current);
+        saveUndoHistory();
+        updateHistoryButtons();
+      } catch (e) { console.warn('Save failed:', e); }
+    }
+
+    function loadSavedGdriveToken() { try { const saved = localStorage.getItem('gdrive_token'); if (saved) { const obj = JSON.parse(saved); if (obj.token && obj.expiresAt > Date.now()) { gdriveToken = obj.token; gdriveSignedIn = true; } } } catch (e) {} }
+    function saveGdriveToken(token, expiresIn) { gdriveToken = token; gdriveSignedIn = true; try { localStorage.setItem('gdrive_token', JSON.stringify({ token, expiresAt: Date.now() + (expiresIn * 1000) - 60000 })); } catch (e) {} }
+    function clearGdriveToken() { gdriveToken = null; gdriveSignedIn = false; gdriveFileId = null; try { localStorage.removeItem('gdrive_token'); } catch (e) {} }
+    function initGdriveAuth() { if (typeof google === 'undefined' || !google.accounts) { setTimeout(initGdriveAuth, 500); return; } gdriveTokenClient = google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT_ID, scope: DRIVE_SCOPE, callback: (tr) => { if (tr.error) { showToast('Google sign-in failed: ' + tr.error, true); return; } saveGdriveToken(tr.access_token, tr.expires_in); updateGdriveUI(); gdrivePull(); } }); }
+    function gdriveSignIn() { if (!gdriveTokenClient) { showToast('Google library not loaded yet — try again', true); return; } gdriveTokenClient.requestAccessToken({ prompt: 'consent' }); }
+    function gdriveSignOut() { if (gdriveToken) { try { google.accounts.oauth2.revoke(gdriveToken); } catch (e) {} } clearGdriveToken(); updateGdriveUI(); showToast('Signed out of Google Drive'); }
+    async function gdriveEnsureFile() {
+      const q = encodeURIComponent(`name='${SYNC_FILE_NAME}' and 'appDataFolder' in parents and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&spaces=appDataFolder`, { headers: { 'Authorization': 'Bearer ' + gdriveToken } });
+      if (res.status === 401) { clearGdriveToken(); updateGdriveUI(); throw new Error('Token expired — please sign in again'); }
+      const data = await res.json();
+      if (data.files && data.files.length > 0) { gdriveFileId = data.files[0].id; return gdriveFileId; }
+      const meta = { name: SYNC_FILE_NAME, parents: ['appDataFolder'] };
+      const boundary = '-------DinsaraBoundary' + Date.now();
+      const body = [`--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(meta), `--${boundary}`, 'Content-Type: application/json', '', '{}', `--${boundary}--`].join('\r\n');
+      const createRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Authorization': 'Bearer ' + gdriveToken, 'Content-Type': `multipart/related; boundary="${boundary}"` }, body: body });
+      if (!createRes.ok) throw new Error('Could not create sync file: ' + (await createRes.text()));
+      const created = await createRes.json(); gdriveFileId = created.id; return gdriveFileId;
+    }
+    function getExportPayload() { return { version: 5, exportedAt: new Date().toISOString(), rawSpices, products, units, salesLog, journal, clients }; }
+    async function gdrivePush() {
+      if (!gdriveToken) { showToast('Not signed in to Google Drive', true); return; }
+      try { const fileId = await gdriveEnsureFile(); const payload = JSON.stringify(getExportPayload()); const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + gdriveToken, 'Content-Type': 'application/json' }, body: payload }); if (!res.ok) { if (res.status === 401) { clearGdriveToken(); updateGdriveUI(); } throw new Error('Upload failed: HTTP ' + res.status); } showToast('Synced to Google Drive ✓'); updateGdriveUI(); } catch (e) { showToast('Sync failed: ' + e.message, true); }
+    }
+    async function gdrivePull() {
+      if (!gdriveToken) { showToast('Not signed in to Google Drive', true); return; }
+      try { const fileId = await gdriveEnsureFile(); const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, { headers: { 'Authorization': 'Bearer ' + gdriveToken } }); if (!res.ok) { if (res.status === 401) { clearGdriveToken(); updateGdriveUI(); } throw new Error('Download failed: HTTP ' + res.status); } const data = await res.json(); if (data && data.rawSpices) { if (_lastSavedState) { undoStack.push(_lastSavedState); if (undoStack.length > MAX_HISTORY) undoStack.shift(); redoStack = []; } rawSpices = data.rawSpices; products = data.products || []; units = data.units || DEFAULT_UNITS; salesLog = data.salesLog || []; journal = data.journal || []; clients = data.clients || []; renderAll(); showToast('Loaded data from Google Drive ✓'); } else { await gdrivePush(); } updateGdriveUI(); } catch (e) { showToast('Pull failed: ' + e.message, true); }
+    }
+    function updateGdriveUI() {
+      const statusEl = document.getElementById('gdriveStatus'), signInBtn = document.getElementById('gdriveSignInBtn'), syncBtn = document.getElementById('gdriveSyncBtn'), signOutBtn = document.getElementById('gdriveSignOutBtn');
+      if (!statusEl) return;
+      if (gdriveSignedIn && gdriveToken) { statusEl.innerHTML = `<span style="color:#2a6b3b; font-weight:600;">✓ Signed in to Google Drive</span><br><span style="font-size:0.75rem; color:#6a7f95;">Your data is synced to a hidden app folder in your Google Drive.</span>`; signInBtn.style.display = 'none'; syncBtn.disabled = false; signOutBtn.style.display = ''; }
+      else { statusEl.innerHTML = 'Not signed in to Google Drive.'; signInBtn.style.display = ''; syncBtn.disabled = true; signOutBtn.style.display = 'none'; }
+    }
+
+    function renderRawTables() {
+      const raws = rawSpices.filter(r => r.type !== 'packaging'), pkgs = rawSpices.filter(r => r.type === 'packaging');
+      document.getElementById('rawBody').innerHTML = raws.map(r => `<tr><td><strong>${escapeHtml(r.name)}</strong></td><td>${r.stock.toFixed(2)} ${escapeHtml(r.unit)}</td><td>${formatLKR(r.costPerUnit)}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-raw" data-id="${r.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-raw" data-id="${r.id}" title="Edit details"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-raw" data-id="${r.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`).join('') || `<tr><td colspan="4" style="text-align:center;color:#888;">No raw materials — tap Add</td></tr>`;
+      document.getElementById('packagingBody').innerHTML = pkgs.map(r => `<tr><td><strong>${escapeHtml(r.name)}</strong></td><td>${r.stock.toFixed(2)} ${escapeHtml(r.unit)}</td><td>${formatLKR(r.costPerUnit)}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-raw" data-id="${r.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-raw" data-id="${r.id}" title="Edit details"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-raw" data-id="${r.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`).join('') || `<tr><td colspan="4" style="text-align:center;color:#888;">No packaging — tap Add</td></tr>`;
+      document.getElementById('mfgRawBody').innerHTML = rawSpices.map(r => `<tr><td>${escapeHtml(r.name)}</td><td><span class="badge ${r.type === 'packaging' ? 'packaging' : 'raw'}">${r.type === 'packaging' ? 'Packaging' : 'Raw'}</span></td><td>${r.stock.toFixed(2)} ${escapeHtml(r.unit)}</td><td>${formatLKR(r.costPerUnit)}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-raw" data-id="${r.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-raw" data-id="${r.id}" title="Edit details"><i class="fas fa-pen"></i></button></div></td></tr>`).join('') || `<tr><td colspan="5" style="text-align:center;color:#888;">None</td></tr>`;
+    }
+    function renderProductsTables() { document.getElementById('productBody').innerHTML = products.map(p => `<tr><td><strong>${escapeHtml(p.name)}</strong></td><td>${p.stock} ${escapeHtml(p.unit)}</td><td><span class="badge">${escapeHtml(p.unit)}</span></td><td>${formatLKR(p.wholesalePrice)}</td><td>${formatLKR(p.outletPrice)}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-prod" data-id="${p.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-prod" data-id="${p.id}" title="Edit details"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-prod" data-id="${p.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`).join('') || `<tr><td colspan="6" style="text-align:center;color:#888;">No products — add one in Manage</td></tr>`; }
+    function renderDropdowns() {
+      const prodOpts = products.length ? products.map(p => `<option value="${p.id}">${escapeHtml(p.name)} (stock: ${p.stock} ${escapeHtml(p.unit)})</option>`).join('') : `<option value="">No products — add one in Manage</option>`;
+      document.getElementById('mfgProduct').innerHTML = prodOpts; document.getElementById('wholesaleProduct').innerHTML = prodOpts; document.getElementById('outletProduct').innerHTML = prodOpts;
+      const clientOpts = `<option value="">— No client —</option>` + clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      ['wholesaleClient', 'outletClient'].forEach(id => { const el = document.getElementById(id); if (!el) return; const prev = el.value; el.innerHTML = clientOpts; if (prev) el.value = prev; });
+    }
+    function renderSalesLog() {
+      const b = document.getElementById('salesLogBody');
+      if (!salesLog.length) { b.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#888;">No sales yet</td></tr>`; return; }
+      b.innerHTML = salesLog.slice().reverse().map((s, revIdx) => { const origIdx = salesLog.length - 1 - revIdx; const cls = s.channel === 'Wholesale' ? 'wholesale-tag' : 'outlet-tag'; return `<tr><td><span class="${cls}">${escapeHtml(s.channel)}</span></td><td>${escapeHtml(s.client || '—')}</td><td>${escapeHtml(s.product)}</td><td>${s.qty}</td><td>${formatLKR(s.unitPrice)}</td><td>${formatLKR(s.total)}</td><td><button class="icon-btn" data-action="edit-sale" data-idx="${origIdx}" title="Edit"><i class="fas fa-pen"></i></button></td></tr>`; }).join('');
+    }
+    function renderClientsTable() {
+      const b = document.getElementById('clientsBody');
+      if (!clients.length) { b.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#888;">No clients yet — tap Add</td></tr>`; return; }
+      b.innerHTML = clients.map(c => { const purchases = salesLog.filter(s => s.clientId === c.id); const total = purchases.reduce((sum, s) => sum + s.total, 0); const typeClass = 'ctype ' + (c.type || 'other'); return `<tr><td><strong>${escapeHtml(c.name)}</strong></td><td>${escapeHtml(c.phone || '—')}</td><td><span class="${typeClass}">${escapeHtml(c.type || 'other')}</span></td><td>${formatLKR(total)} <span class="small-note" style="margin:0;">(${purchases.length})</span></td><td><div class="row-actions"><button class="icon-btn" data-action="view-client" data-id="${c.id}" title="View purchases"><i class="fas fa-eye"></i></button><button class="icon-btn" data-action="edit-client" data-id="${c.id}" title="Edit"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-client" data-id="${c.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`; }).join('');
+    }
+    function renderManageTables() {
+      document.getElementById('manageRawBody').innerHTML = rawSpices.map(r => `<tr><td><strong>${escapeHtml(r.name)}</strong></td><td><span class="badge ${r.type === 'packaging' ? 'packaging' : 'raw'}">${r.type === 'packaging' ? 'Packaging' : 'Raw'}</span></td><td>${r.stock.toFixed(2)} ${escapeHtml(r.unit)}</td><td>${formatLKR(r.costPerUnit)}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-raw" data-id="${r.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-raw" data-id="${r.id}" title="Edit details"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-raw" data-id="${r.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`).join('') || `<tr><td colspan="5" style="text-align:center;color:#888;">No raw materials yet</td></tr>`;
+      document.getElementById('manageProductBody').innerHTML = products.map(p => { const rc = (p.recipe || []).length; return `<tr><td><strong>${escapeHtml(p.name)}</strong></td><td>${p.stock} ${escapeHtml(p.unit)}</td><td>${formatLKR(p.wholesalePrice)}</td><td>${formatLKR(p.outletPrice)}</td><td>${rc ? `<span class="badge">${rc} material${rc !== 1 ? 's' : ''}</span>` : `<span class="badge" style="background:#fef1d6;color:#a6690e;">None</span>`}</td><td><div class="row-actions"><button class="icon-btn stock" data-action="stock-prod" data-id="${p.id}" title="Add / remove stock"><i class="fas fa-right-left"></i></button><button class="icon-btn" data-action="edit-prod" data-id="${p.id}" title="Edit details"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-prod" data-id="${p.id}" title="Delete"><i class="fas fa-trash"></i></button></div></td></tr>`; }).join('') || `<tr><td colspan="6" style="text-align:center;color:#888;">No products yet</td></tr>`;
+      document.getElementById('unitsList').innerHTML = units.map(u => { const usedBy = rawSpices.filter(r => r.unit === u).length + products.filter(p => p.unit === u).length; return `<div class="unit-row"><span><strong>${escapeHtml(u)}</strong> <span class="small-note" style="margin:0;">(${usedBy} item${usedBy !== 1 ? 's' : ''})</span></span><div class="row-actions"><button class="icon-btn" data-action="edit-unit" data-unit="${escapeAttr(u)}" title="Rename"><i class="fas fa-pen"></i></button><button class="icon-btn danger" data-action="del-unit" data-unit="${escapeAttr(u)}" ${usedBy > 0 ? 'disabled' : ''} title="Delete"><i class="fas fa-trash"></i></button></div></div>`; }).join('') || `<div class="small-note">No units. Tap "Add" to create one.</div>`;
+    }
+    function renderRecipePreview() {
+      const container = document.getElementById('recipePreview'); if (!container) return;
+      const prodId = document.getElementById('mfgProduct').value, qty = parseInt(document.getElementById('mfgQty').value) || 0;
+      if (!prodId) { container.innerHTML = '<div class="small-note">Select a product to see its recipe.</div>'; return; }
+      const prod = products.find(p => p.id === prodId); if (!prod) { container.innerHTML = ''; return; }
+      if (!prod.recipe || prod.recipe.length === 0) { container.innerHTML = '<div style="color:#a6690e; padding:0.6rem 0.8rem; background:#fef1d6; border-radius:8px; font-size:0.82rem;">This product has no recipe. Tap ✏️ above to add materials.</div>'; return; }
+      let rows = '', anyMissing = false, anyInsufficient = false;
+      for (const entry of prod.recipe) { const mat = rawSpices.find(r => r.id === entry.materialId); if (!mat) { anyMissing = true; rows += `<tr><td colspan="4" style="color:#b33;">Missing material — edit this product's recipe</td></tr>`; continue; } const needed = entry.qtyPerUnit * qty; const enough = mat.stock >= needed; if (!enough && qty > 0) anyInsufficient = true; const statusColor = enough ? '#2a6b3b' : '#b33'; const statusIcon = enough ? '✓' : '✗'; rows += `<tr><td>${escapeHtml(mat.name)}</td><td>${entry.qtyPerUnit} ${escapeHtml(mat.unit)}</td><td>${needed.toFixed(3)} ${escapeHtml(mat.unit)}</td><td style="color:${statusColor};">${mat.stock.toFixed(2)} ${escapeHtml(mat.unit)} ${statusIcon}</td></tr>`; }
+      container.innerHTML = `<div class="table-scroll"><table class="recipe-table"><thead><tr><th>Material</th><th>Per Unit</th><th>Needed</th><th>Stock</th></tr></thead><tbody>${rows}</tbody></table></div>${anyMissing ? '<div style="margin-top:0.5rem; color:#b33; font-weight:600; font-size:0.8rem;">Some recipe materials are missing.</div>' : ''}${anyInsufficient ? '<div style="margin-top:0.5rem; color:#b33; font-weight:600; font-size:0.85rem;">Not enough stock to manufacture this quantity.</div>' : ''}`;
+    }
+    function renderBalanceSheet(data) { document.getElementById('balanceSheetBody').innerHTML = `<tr><td colspan="2" style="font-weight:600; color:#1e3a2f; padding-top:0.5rem;">ASSETS</td></tr><tr><td>Cash</td><td>${formatLKR(data.cash)}</td></tr><tr><td>Raw Materials Inventory</td><td>${formatLKR(data.rawInv)}</td></tr><tr><td>Packaging Inventory</td><td>${formatLKR(data.pkInv)}</td></tr><tr><td>Finished Goods Inventory</td><td>${formatLKR(data.finishedInv)}</td></tr><tr style="font-weight:700; border-top:2px solid #f0e3c9;"><td>Total Assets</td><td>${formatLKR(data.totalAssets)}</td></tr><tr><td colspan="2" style="font-weight:600; color:#1e3a2f; padding-top:1rem;">EQUITY</td></tr><tr><td>Owner's Equity</td><td>${formatLKR(data.equity)}</td></tr><tr><td>Retained Earnings (Net Profit)</td><td>${formatLKR(data.retained)}</td></tr><tr style="font-weight:700; border-top:2px solid #f0e3c9;"><td>Total Equity</td><td>${formatLKR(data.totalEquity)}</td></tr>`; }
+    const ACCOUNT_ORDER = { 'Cash': 1, 'Raw Materials Inventory': 2, 'Packaging Inventory': 3, 'Finished Goods Inventory': 4, "Owner's Equity": 5, 'Sales Revenue': 6, 'Cost of Goods Sold': 7, 'Wastage Expense': 8 };
+    function renderTrialBalance(balances) { const accounts = Object.keys(balances).sort((a, b) => (ACCOUNT_ORDER[a] || 99) - (ACCOUNT_ORDER[b] || 99)); let totalDebit = 0, totalCredit = 0; const rows = accounts.map(acc => { const b = balances[acc]; totalDebit = round2(totalDebit + b.debit); totalCredit = round2(totalCredit + b.credit); const diff = round2(b.debit - b.credit); const balance = Math.abs(diff) > 0.001 ? `${formatLKR(Math.abs(diff))} ${diff > 0 ? 'Dr' : 'Cr'}` : '—'; return `<tr><td>${escapeHtml(acc)}</td><td class="debit">${formatLKR(b.debit)}</td><td class="credit">${formatLKR(b.credit)}</td><td>${balance}</td></tr>`; }).join(''); const balanced = Math.abs(totalDebit - totalCredit) < 0.01; document.getElementById('trialBalanceBody').innerHTML = rows + `<tr style="font-weight:700; border-top:2px solid #ccc;"><td>TOTAL</td><td class="debit">${formatLKR(totalDebit)}</td><td class="credit">${formatLKR(totalCredit)}</td><td>${balanced ? '<span style="color:#2a6b3b;">✓ Balanced</span>' : '<span style="color:#b33;">⚠ Not balanced</span>'}</td></tr>`; }
+    function renderJournal() { const tbody = document.getElementById('journalBody'), note = document.getElementById('journalNote'); if (!journal.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;">No journal entries yet</td></tr>'; note.textContent = ''; return; } const MAX = 500; const list = journal.slice().reverse(); const shown = list.slice(0, MAX); let html = ''; for (const je of shown) { const dateStr = new Date(je.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); const lines = je.entries; for (let i = 0; i < lines.length; i++) { const e = lines[i]; const rowClass = i === 0 ? 'journal-entry-start' : 'journal-line'; if (i === 0) html += `<tr class="${rowClass}"><td style="vertical-align:top;">${dateStr}</td><td style="vertical-align:top; white-space:normal; max-width:220px;">${escapeHtml(je.description)}</td><td>${escapeHtml(e.account)}</td><td class="debit">${e.debit > 0 ? formatLKR(e.debit) : ''}</td><td class="credit">${e.credit > 0 ? formatLKR(e.credit) : ''}</td></tr>`; else html += `<tr class="${rowClass}"><td></td><td></td><td>${escapeHtml(e.account)}</td><td class="debit">${e.debit > 0 ? formatLKR(e.debit) : ''}</td><td class="credit">${e.credit > 0 ? formatLKR(e.credit) : ''}</td></tr>`; } } tbody.innerHTML = html; note.textContent = list.length > MAX ? `Showing last ${MAX} of ${list.length} entries. Export backup to see all.` : ''; }
+    function updateAccounting() {
+      const balances = computeAccountBalances();
+      const getDebit = (acc) => round2((balances[acc]?.debit || 0) - (balances[acc]?.credit || 0));
+      const getCredit = (acc) => round2((balances[acc]?.credit || 0) - (balances[acc]?.debit || 0));
+      const cash = getDebit('Cash'), rawInv = getDebit('Raw Materials Inventory'), pkInv = getDebit('Packaging Inventory'), finishedInv = getDebit('Finished Goods Inventory'), equity = getCredit("Owner's Equity"), revenue = getCredit('Sales Revenue'), cogs = getDebit('Cost of Goods Sold'), wastage = getDebit('Wastage Expense');
+      const grossProfit = round2(revenue - cogs), netProfit = round2(grossProfit - wastage), totalAssets = round2(cash + rawInv + pkInv + finishedInv), totalEquity = round2(equity + netProfit);
+      document.getElementById('statCash').innerText = formatLKR(cash);
+      document.getElementById('statRaw').innerText = formatLKR(round2(rawInv + pkInv));
+      document.getElementById('statFinished').innerText = formatLKR(finishedInv);
+      document.getElementById('statRevenue').innerText = formatLKR(revenue);
+      document.getElementById('plRevenue').innerText = formatLKR(revenue);
+      document.getElementById('plCogs').innerText = formatLKR(cogs);
+      document.getElementById('plGross').innerText = formatLKR(grossProfit);
+      document.getElementById('plGross').style.color = grossProfit >= 0 ? '#1a6b3b' : '#b33';
+      document.getElementById('plWastage').innerText = formatLKR(wastage);
+      document.getElementById('plNetProfit').innerText = formatLKR(netProfit);
+      document.getElementById('plNetProfit').style.color = netProfit >= 0 ? '#1a6b3b' : '#b33';
+      const ws = round2(salesLog.filter(s => s.channel === 'Wholesale').reduce((s, x) => s + x.total, 0));
+      const ot = round2(salesLog.filter(s => s.channel === 'Outlet').reduce((s, x) => s + x.total, 0));
+      document.getElementById('wholesaleTotal').innerText = formatLKR(ws);
+      document.getElementById('outletTotal').innerText = formatLKR(ot);
+      document.getElementById('totalRevenue').innerText = formatLKR(round2(ws + ot));
+      renderBalanceSheet({ cash, rawInv, pkInv, finishedInv, totalAssets, equity, retained: netProfit, totalEquity });
+      renderTrialBalance(balances); renderJournal();
+      const curRaw = round2(rawSpices.filter(r => r.type !== 'packaging').reduce((s, r) => s + r.stock * r.costPerUnit, 0));
+      const curPk = round2(rawSpices.filter(r => r.type === 'packaging').reduce((s, r) => s + r.stock * r.costPerUnit, 0));
+      const curFinished = round2(products.reduce((s, p) => s + p.stock * productUnitCost(p), 0));
+      document.getElementById('currentRawValue').innerText = formatLKR(curRaw);
+      document.getElementById('currentPackagingValue').innerText = formatLKR(curPk);
+      document.getElementById('currentFinishedValue').innerText = formatLKR(curFinished);
+      document.getElementById('currentTotalValue').innerText = formatLKR(round2(curRaw + curPk + curFinished));
+    }
+    function renderAll() { renderRawTables(); renderProductsTables(); renderDropdowns(); renderSalesLog(); renderClientsTable(); renderManageTables(); renderRecipePreview(); updateAccounting(); saveData(); }
+    function msg(id, text, isError) { document.getElementById(id).innerHTML = `<span style="color:${isError ? '#b33' : '#2a6b3b'};">${text}</span>`; }
+
+    function manufacture() {
+      const prodId = document.getElementById('mfgProduct').value, qty = parseInt(document.getElementById('mfgQty').value) || 0;
+      if (!prodId) { msg('mfgMessage', 'No product selected.', true); return; }
+      if (qty <= 0) { msg('mfgMessage', 'Quantity must be positive.', true); return; }
+      const prod = products.find(p => p.id === prodId); if (!prod) { msg('mfgMessage', 'Product not found.', true); return; }
+      if (!prod.recipe || prod.recipe.length === 0) { msg('mfgMessage', 'This product has no recipe. Tap ✏️ beside the product to add materials.', true); return; }
+      const plan = [];
+      for (const entry of prod.recipe) { const mat = rawSpices.find(r => r.id === entry.materialId); if (!mat) { msg('mfgMessage', 'Recipe has a missing material. Edit the product to fix it.', true); return; } const needed = entry.qtyPerUnit * qty; if (mat.stock < needed) { msg('mfgMessage', `Not enough ${mat.name}. Need ${needed.toFixed(2)} ${mat.unit}, have ${mat.stock.toFixed(2)} ${mat.unit}.`, true); return; } plan.push({ mat, needed }); }
+      journal.push(createManufactureEntry(prod, qty, plan));
+      for (const { mat, needed
